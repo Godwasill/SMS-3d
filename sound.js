@@ -21,7 +21,7 @@
     fxGap: [9,24], droneLevel: .28, fmLevel: .0266,
     sequencer: {steps:8, stepBeats:.25, level:.023, lowHz:34, highHz:176,
       stepMutationCycles:[5,8], parameterMutationCycles:[21,34], minParameterSeconds:40},
-    fmControl:{defaultVolume:.19, referenceVolume:.75, mode:'Sequencer', filter:{mode:'HP',hz:1400,width:2}}
+    fmControl:{defaultVolume:.14, referenceVolume:.75, mode:'Evolution', filter:{mode:'BP',hz:20*1000**(.809),width:1.45}}
   };
   const C=AUDIO_CONFIG, TAU=2*Math.PI, beat=60/C.bpm, step=beat/4;
   const db=x=>Number.isFinite(x)?10**(x/20):0;
@@ -494,7 +494,7 @@
     if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio недоступен');ctx=new AC({latencyHint:'playback'});graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);graph.leak.gain.value=leakTarget}
     if(ctx.state!=='running')await ctx.resume();
     if(ctx.state!=='running')throw Error('AudioContext не активирован');
-    begin(); // Вход по Enter запускает общий транспорт даже в первой комнате.
+    begin(); // Вход по E запускает общий транспорт даже в первой комнате.
   }
   async function restart(value){
     if(!/^[0-9a-f]{1,8}$/i.test(value))throw Error('Invalid seed');

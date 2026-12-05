@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v12 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v16.4 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -39,7 +39,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #action kbd{flex:none;font:600 11px/14px Arial,sans-serif;border:1px solid #777;border-radius:3px;padding:0 2px}
 #note{position:absolute;bottom:calc(var(--edge) + 56px);left:50%;transform:translateX(-50%);font-size:13px;text-align:center;color:white;text-shadow:0 1px 6px #000,0 0 12px #000;max-width:85vw}
 #veil{position:absolute;inset:0;background:#050505;opacity:0;pointer-events:none}
-#site{position:fixed;inset:0;background:#0005;display:grid;place-items:center;padding:0}
+#site{position:fixed;inset:0;background:#0005;display:grid;grid-template-rows:1fr auto auto 1fr;place-items:center;padding:0}
+#site>.dialog{grid-row:2;max-height:min(80vh,calc(100vh - 48px));max-height:min(80dvh,calc(100dvh - 48px))}
 .dialog{width:min(92vw,116.34vh);width:min(92vw,116.34dvh);height:80vh;height:80dvh;max-height:80dvh;position:relative;display:flex;flex-direction:column;background:#181918;border-radius:12px;overflow:hidden;color:white;box-shadow:0 20px 80px #0007}
 .dialog:focus{outline:none}
 #frameWrap{flex:1;min-height:0;display:grid;place-items:center;background:#20211f;position:relative;isolation:isolate}
@@ -55,7 +56,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 @media(prefers-reduced-motion:reduce){#frameWrap iframe{filter:none}}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
-#siteExternal{position:absolute;bottom:max(8px,3vh);left:50%;transform:translateX(-50%);font-size:11px;color:#aaa;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+#siteExternal{grid-row:3;margin-top:8px;display:inline-flex;align-items:center;justify-content:center;height:28px;padding:0 12px;border:1px solid #fff;border-radius:999px;background:#000;color:#fff;text-decoration:none;font:500 11px/1 Arial,sans-serif;white-space:nowrap;outline:none;box-shadow:none}
+#siteExternal:hover,#siteExternal:focus-visible{background:#fff;color:#000;outline:none;box-shadow:none}
 #site.lowPower #frameWrap iframe{filter:none}
 #site.lowPower #frameWrap:after{animation:none;opacity:.4}
 #boot{position:absolute;inset:0;display:grid;place-items:center;background:#000;color:white;text-align:center;padding:24px;z-index:10}
@@ -103,18 +105,18 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
     <feComposite in="lineSample" in2="SourceGraphic" operator="arithmetic" k1="0" k2="0.25" k3="0.75" k4="0"/>
   </filter></defs>
 </svg>
-<canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, Enter — действие."></canvas>
+<canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, E — действие."></canvas>
 <div id="veil"></div>
 <div id="ui" hidden>
   <div id="leftControls"><button id="pause" title="Esc — освободить мышь; клик по сцене — продолжить">Курсор — esc</button><div id="audioControls" hidden></div></div>
   <div id="center">
 
-    <button id="action" class="pill" hidden><kbd>Enter</kbd><span></span></button>
+    <button id="action" class="pill" hidden><kbd>E</kbd><span></span></button>
   </div>
   <span id="note" role="status" hidden></span>
 </div>
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
-  <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div><a id="siteExternal" target="_blank" rel="noopener noreferrer">Открыть в отдельной вкладке</a>
+  <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div><a id="siteExternal" target="_blank" rel="noopener noreferrer">Открыть во вкладке</a>
 </div>
 
 <div id="techPanel" role="dialog" aria-modal="true" aria-label="Сервисная панель" hidden>
@@ -146,12 +148,12 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <div id="boot"><div id="bootInner">
   <div id="bootLoading"><div id="bootStatus" role="status">Загрузка...</div><div id="bootProgress" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bootFill"></div></div></div>
   <p id="bootAdvice">Рекомендую обеспечить себе темноту и хороший звук для наилучшего опыта погружения в медитацию</p>
-  <button id="enterExhibition" type="button" hidden>Войти <kbd>Enter</kbd></button>
+  <button id="enterExhibition" type="button" hidden>Войти <kbd>E</kbd></button>
 </div></div>
 
 </main>
 <script src="./visual.js?v=16.3"></script>
-<script src="./sound.js?v=16.3"></script>
+<script src="./sound.js?v=16.4"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -908,7 +910,7 @@ function chooseAction(){
 }
 let noteTimer=null;
 function flash(message,ms=2800){if(meditationView())return;el('note').textContent=message;el('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>el('note').hidden=true,ms)}
-// Скрывается только подсказка, а не само действие на Enter.
+// Скрывается только подсказка, а не само действие на E.
 function meditationView(){return [s.SIT,s.LIE].includes(player.state)||(motion&&[s.SIT,s.LIE].includes(motion.next));}
 function meditationControlsVisible(now=performance.now()){
   return !modal&&!motion&&[s.SIT,s.LIE].includes(player.state)&&(volumeDragging||now-lastMouseMove<V.standHintIdle*1000);
@@ -1034,17 +1036,17 @@ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,(
 el('audioControls').addEventListener('input',()=>{lastMouseMove=performance.now()});
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
-  if(!entered){if(ready&&(e.code==='Enter'||e.code==='NumpadEnter')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
+  if(!entered){if(ready&&e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
   if(entryAnimation&&e.code!=='Escape')return;
   if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
-  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&(e.code==='Enter'||e.code==='NumpadEnter')&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
+  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='KeyT'&&!e.repeat&&!(e.target?.tagName==='INPUT'&&['text','search','email','password','url','tel','number'].includes(e.target.type))&&e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable){
     if(modal==='tech'){e.preventDefault();closeTechPanel();return}
     if(controlPanelAccess()){e.preventDefault();openTechPanel();return}
   }
   if(!active||modal)return;
-  if((e.code==='Enter'||e.code==='NumpadEnter')){e.preventDefault();if(!e.repeat)invoke();return}
+  if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
