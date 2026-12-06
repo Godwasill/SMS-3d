@@ -177,7 +177,7 @@ const CONFIG = {
     posterX:.37,posterWidth:1.07,posterHeight:1.40,posterY:1.79},
   curtain:{sideCover:.45,overlap:.16,height:3.5,parting:.135,sway:.072},
   camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.21,sitEye:.88,lieEye:.17,
-    proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:-.84,pitch:-.11},
+    proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:0,pitch:0},
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
@@ -209,6 +209,7 @@ const ASSETS = {
   // Файлы тегов: assets/graffity/..., плакаты: assets/posters/...
   graffiti:[
     {id:'entryLeft01',url:'',x:-3.987,y:1.05,z:3.80,w:.92,h:.34,angle:Math.PI/2,rotation:-.08,opacity:.65,cover:.28}, // вход, левая стена у сетки
+    {id:'entryLeft03',url:'',x:-3.987,y:1.89,z:3.82,w:.78,h:.32,angle:Math.PI/2,rotation:-.065,opacity:.65,cover:.20}, // свободная стена над баком между плакатом и сеткой
     {id:'entryLeft02',url:'',x:-3.987,y:2.35,z:5.53,w:.75,h:.32,angle:Math.PI/2,rotation:.13,opacity:.5,cover:.4}, // вход, левая стена у двери
     {id:'entryRight01',url:'',x:3.987,y:2.45,z:3.78,w:.84,h:.31,angle:-Math.PI/2,rotation:-.1,opacity:.6,cover:.22}, // вход, справа у сетки
     {id:'entryRight02',url:'',x:3.987,y:1.05,z:5.45,w:.60,h:.27,angle:-Math.PI/2,rotation:.1,opacity:.45,cover:.38}, // вход, справа возле стола
@@ -637,7 +638,7 @@ const STATES=Object.freeze({
   LIE:'meditation-lying'
 });
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
-let motion=null,active=false,started=false,dragMode=false,dragId=null,modal='',
+let motion=null,active=false,started=false,dragMode=false,freeLook=false,dragId=null,modal='',
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
 let entered=false,ready=false,entryAnimation=null;
@@ -876,14 +877,14 @@ function facing(p){return distance(player,p)<.04?1:Math.cos(angleDiff(player.yaw
 const ray=new T.Raycaster(),screenCenter=new T.Vector2(0,0);
 function action(label,fn){return {label,fn}}
 function chooseAction(){
-  if(motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
+  if(entryAnimation||motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
   switch(player.state){
     case s.DESK:{
       ray.setFromCamera(screenCenter,cam);
       return ray.intersectObject(monitor,false).length?action('Открыть сайт',openSite):action('Встать',exitDesk)}
     case s.AISLE:
-      if(distance(player,throat)<.79)return action('Лечь',()=>lieAtOpening('aisle'));
-      if(distance(player,meshAisle)<.76)return action('Пролезть',()=>passMesh(false));
+      if(distance(player,throat)<.79&&facing({x:R.holeX,z:frontWall})>.20)return action('Лечь',()=>lieAtOpening('aisle'));
+      if(distance(player,meshAisle)<.76&&facing({x:meshX,z:R.fenceZ})>.20)return action('Пролезть',()=>passMesh(false));
       return null;
     case s.FLOOR:{
       const toward=originSide==='aisle'?0:PI;
@@ -891,8 +892,8 @@ function chooseAction(){
     case s.SIT:case s.LIE:return action('Встать',leavePlace);
     case s.ENTRY:{
       const d=distance(player,deskSeat);
-      if(d<V.reach&&(d<.70||facing(deskSeat)>-.16))return action('Сесть за стол',enterDesk);
-      if(distance(player,{x:meshX,z:R.fenceZ})<.82&&clearSegment(player,meshFace,'entry'))return action('Пролезть',()=>passMesh(true));
+      if(d<V.reach&&facing(deskSeat)>.20)return action('Сесть за стол',enterDesk);
+      if(distance(player,{x:meshX,z:R.fenceZ})<.82&&facing({x:meshX,z:R.fenceZ})>.20&&clearSegment(player,meshFace,'entry'))return action('Пролезть',()=>passMesh(true));
       return null}
     case s.HALL:{
       const gate=distance(player,hallLanding);
@@ -900,7 +901,7 @@ function chooseAction(){
       let best=null,score=Infinity;
       for(const p of places){
         const center=localPlace(p,0,p.mid),d=rectDistance(player,rect(center.x,center.z,F.matWidth,p.len,p.yaw)),dot=facing(center);
-        if(d>.72||(d>.22&&dot<.16))continue;
+        if(d>.72||dot<.20)continue;
         const rank=d+.32*(1-dot)+distance(player,p)*.05;
         if(rank<score){best=p;score=rank}
       }
@@ -993,17 +994,18 @@ function setHallControlFromUI(){
 }
 
 function pause(){
-  resetInput();keys.clear();dragId=null;active=false;dragMode=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
+  resetInput();keys.clear();dragId=null;active=false;dragMode=false;freeLook=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
 }
 function stopControl(){
   pause();if(document.pointerLockElement===canvas)document.exitPointerLock()
 }
 function fallback(){
   if(modal||document.hidden||!document.hasFocus())return;
+  if(freeLook){active=true;dragMode=false;updateUI();return}
   active=true;started=true;dragMode=true;lastMouseMove=performance.now();canvas.focus({preventScroll:true});updateUI();flash('Для обзора перетаскивай сцену мышью')
 }
 function engage(){
-  if(!entered||modal||active)return;
+  if(!entered||modal||(active&&!freeLook))return;
   AUDIO.activate();canvas.focus({preventScroll:true});
   if(!canvas.requestPointerLock){fallback();return}
   try{const p=canvas.requestPointerLock();if(p?.catch)p.catch(fallback)}catch{fallback()}
@@ -1012,12 +1014,12 @@ document.addEventListener('pointerlockchange',()=>{
   keys.clear();
   if(document.pointerLockElement===canvas){
     if(modal){stopControl();return}
-    active=true;started=true;dragMode=false;lastMouseMove=performance.now();updateUI()
-  }else pause()
+    active=true;started=true;dragMode=false;freeLook=false;lastMouseMove=performance.now();updateUI()
+  }else if(!freeLook)pause()
 });
 document.addEventListener('pointerlockerror',fallback);
 el('pause').addEventListener('click',()=>{if(active)stopControl();else engage()});
-canvas.addEventListener('click',()=>{if(!active)engage()});
+canvas.addEventListener('click',()=>{if(!active||freeLook)engage()});
 canvas.addEventListener('pointerdown',e=>{
   if(!dragMode||!active||e.button!==0)return;
   dragId=e.pointerId;canvas.setPointerCapture(dragId)
@@ -1027,7 +1029,7 @@ canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercan
 canvas.addEventListener('lostpointercapture',endDrag);
 document.addEventListener('mousemove',e=>{
   if(e.movementX||e.movementY||document.pointerLockElement!==canvas)lastMouseMove=performance.now();
-  if(document.pointerLockElement===canvas||dragMode&&dragId!==null){
+  if(document.pointerLockElement===canvas||freeLook||dragMode&&dragId!==null){
     look(e.movementX,e.movementY,dragMode?V.dragSpeed:V.mouseSpeed)
   }
 });
@@ -1071,7 +1073,15 @@ function openSite(){
   el('site').hidden=false;el('site').querySelector('.dialog').focus({preventScroll:true})
 }
 function closeSite(){
-  if(modal!=='site')return;el('frameWrap').replaceChildren();el('site').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true});prevTime=performance.now();dirty=true;if(!drawHandle)drawHandle=requestAnimationFrame(draw)
+  if(modal!=='site')return;
+  // Возвращаем управление в том же пользовательском жесте. Escape и некоторые
+  // iframe не разрешают немедленный повторный захват курсора: тогда обзор
+  // работает без захвата, до следующего обычного клика по сцене.
+  el('frameWrap').replaceChildren();el('site').hidden=true;modal='';el('ui').inert=false;
+  resetInput();keys.clear();dragId=null;dragMode=false;freeLook=true;active=true;started=true;
+  lastMouseMove=performance.now();current=null;canvas.focus({preventScroll:true});
+  engage();syncCamera();current=chooseAction();updateUI();
+  prevTime=performance.now();dirty=true;if(!drawHandle)drawHandle=requestAnimationFrame(draw)
 }
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
@@ -1149,7 +1159,7 @@ function tickEntrance(dt){
   entranceDoor.rotation.y=-1.65*open;renderer.shadowMap.needsUpdate=true;
   const walk=T.MathUtils.smoothstep(t,.72,1.75);
   player.z=lerp(end+.40,end-1.62,walk);
-  const look=T.MathUtils.smoothstep(t,1.45,2.48);player.yaw=V.spawn.yaw*look;player.pitch=lerp(-.07,V.spawn.pitch,look);resetInput();
+  const look=T.MathUtils.smoothstep(t,.72,1.75);player.yaw=V.spawn.yaw;player.pitch=lerp(-.07,V.spawn.pitch,look);resetInput();
   if(t>=2.48){entryAnimation=null;entranceDoor.rotation.y=0;el('ui').hidden=false;state(s.ENTRY);}
 }
 // Утечка баса через лаз: отдельная от общего микса, непрерывная по координатам.
