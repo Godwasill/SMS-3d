@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v16.5 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v16.6 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -153,7 +153,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 </main>
 <script src="./visual.js?v=16.5"></script>
-<script src="./sound.js?v=16.4"></script>
+<script src="./sound.js?v=16.6"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -181,7 +181,7 @@ const CONFIG = {
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.72,deskAmbient:.36,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.40,deskAmbient:.20,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28,
     quality:{dpr:[.75,1,1.25,1.6],shadow:[512,768,1024,1024],initial:2,adaptive:true}},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
@@ -551,7 +551,7 @@ for(const sign of [-1,1])bar(flood,[sign*.19,-.09,0],[sign*.19,-.13,.13],.012,M.
 flood.updateWorldMatrix(true,true);
 const floodSource=floodHead.localToWorld(vec(0,0,.10));
 // Локальные источники рабочего места и бака относятся только к входной зоне.
-const fenceBounce=new T.PointLight(0xe9e3d6,5.5,3.8,2);
+const fenceBounce=new T.PointLight(0xe9e3d6,3.0,3.2,2);
 fenceBounce.position.set(R.fenceOpeningX-.30,1.85,B.z+.10);
 scene.add(fenceBounce);
 const entryLights=[];
@@ -668,15 +668,15 @@ renderer.shadowMap.needsUpdate=true;
 // ────────────────── BLOCK 02 — INTERACTION ──────────────────
 const STATES=Object.freeze({
   ENTRY:'entry',DESK:'desk',MESH:'mesh-passage',AISLE:'corridor',
-  CROUCH:'crouched-at-fence',SQUEEZE:'sideways-passage',HALL:'hall',SIT:'meditation-sitting',
+  SQUEEZE:'sideways-passage',HALL:'hall',SIT:'meditation-sitting',
   LIE:'meditation-lying'
 });
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
 let motion=null,active=false,started=false,dragMode=false,freeLook=false,dragId=null,modal='',
-  selected=null,returnPoint=null,meshInto=true,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
+  selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
 let entered=false,ready=false,entryAnimation=null;
-const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const keys=new Map(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
 function eyeAt(p,y=V.stand,yaw=player.yaw,pitch=player.pitch){return {x:p.x,y,z:p.z,yaw,pitch}}
@@ -753,7 +753,7 @@ const throat={x:holeX,z:aisleZ},hallLanding={x:holeX,z:curtainZ-.44};
 const duration=(a,b)=>Math.max(.16,distance(a,b)/V.guideSpeed);
 function keyframe(p,seconds){return {...p,seconds}}
 function run(frames,next,transit=null,done=null){
-  resetInput();keys.clear();if(transit)state(transit,true);
+  resetInput();if(transit)state(transit,true);
   motion={frames:[{...player},...frames],index:1,elapsed:0,next,done,total:frames.reduce((a,f)=>a+f.seconds,0),progressTime:0};
   AUDIO.beginTransition(audioState(next));
   current=null;updateUI()
@@ -772,22 +772,13 @@ function enterDesk(){
   run([...a.frames,keyframe(at,.75)],s.DESK,null,()=>{headCenter=at.yaw})
 }
 function exitDesk(){run([keyframe(eyeAt(returnPoint,V.stand,player.yaw,-.09),.78)],s.ENTRY)}
-function behindBin(){
-  const dx=player.x-B.x,dz=player.z-B.z,back=dx*Math.sin(B.angle)+dz*Math.cos(B.angle);
-  return distance(player,meshFace)<1.85&&(back<-B.d/2+.10||
-    player.x<meshX+.30&&player.z<B.z+.16);
-}
-function crouchAtMesh(into){
-  const before=into?meshFace:meshAisle;
+function passMesh(into){
+  const before=into?meshFace:meshAisle,exit=into?meshAisle:meshFace,yaw=into?0:PI;
   const a=into?approach([before],'entry'):{frames:[keyframe(eyeAt(before),duration(player,before))]};
   if(!a)return;
-  meshInto=into;
-  run([...a.frames,keyframe(eyeAt(before,meshEye,into?0:PI,-.10),.45)],s.CROUCH);
-}
-function passMesh(){
-  const into=meshInto,yaw=into?0:PI,exit=into?meshAisle:meshFace;
   if(into)lastAisleDir=1;
-  run([keyframe(eyeAt({x:meshX,z:R.fenceZ},meshEye,yaw,-.10),.48),
+  run([...a.frames,keyframe(eyeAt(before,meshEye,yaw,-.10),.45),
+    keyframe(eyeAt({x:meshX,z:R.fenceZ},meshEye,yaw,-.10),.48),
     keyframe(eyeAt(exit,meshEye,yaw,-.10),.46),
     keyframe(eyeAt(exit,V.stand,into?-1.38:PI,-.10),.52)],into?s.AISLE:s.ENTRY,s.MESH);
 }
@@ -841,7 +832,7 @@ function tickMotion(dt){
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
 let aimYaw=player.yaw,aimPitch=player.pitch,vx=0,vz=0,stepPhase=0,breathPhase=0,eyeOffset=0,sideOffset=0,restYawOffset=0,restPitchOffset=0;
 const blend=(dt,t)=>-Math.expm1(-dt/t);
-function resetInput(){vx=0;vz=0;aimYaw=player.yaw;aimPitch=player.pitch}
+function resetInput(){keys.clear();vx=0;vz=0;aimYaw=player.yaw;aimPitch=player.pitch}
 function settleLook(dt){
   const mix=reduced.matches?1:blend(dt,V.turnTime);
   player.yaw=lerp(player.yaw,aimYaw,mix);player.pitch=lerp(player.pitch,aimPitch,mix);
@@ -849,6 +840,9 @@ function settleLook(dt){
   if(Math.abs(aimPitch-player.pitch)<.00001)player.pitch=aimPitch
 }
 function move(dt){
+  // Пропущенный keyup не должен оставлять движение включённым.
+  const now=performance.now();
+  for(const [key,until] of keys)if(now>=until)keys.delete(key);
   const side=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
     along=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
   const sn=Math.sin(player.yaw),co=Math.cos(player.yaw);
@@ -866,7 +860,11 @@ function move(dt){
   vx=lerp(vx,tx,mix);vz=lerp(vz,tz,mix);
   if(Math.abs(vx)+Math.abs(vz)<.002&&!side&&!along){vx=vz=0;return}
   const x=player.x+vx*dt,z=player.z+vz*dt;
-  if(aisle){player.x=clamp(x,-half+V.radius,half-V.radius);return}
+  if(aisle){
+    player.x=clamp(x,-half+V.radius,half-V.radius);
+    if(player.x!==x)vx=0;
+    return
+  }
   const room=player.state===s.ENTRY?'entry':'hall';
   if(clearSegment(player,{x,z,y:player.y},room)){player.x=x;player.z=z;return}
   if(clearSegment(player,{x,z:player.z,y:player.y},room))player.x=x;else vx=0;
@@ -875,7 +873,7 @@ function move(dt){
 function eyeMotion(dt,travel,guided){
   let offset=0,side=0,restYaw=0,restPitch=0;
   if(!reduced.matches&&!guided){
-    if([s.DESK,s.SIT,s.LIE,s.CROUCH].includes(player.state)){
+    if([s.DESK,s.SIT,s.LIE].includes(player.state)){
       breathPhase=(breathPhase+dt*TAU/V.breathPeriod)%TAU;
       offset=V.breathHeight*Math.sin(breathPhase);
       if(player.state===s.SIT||player.state===s.LIE){
@@ -922,17 +920,16 @@ function chooseAction(){
       return ray.intersectObject(monitor,false).length?action('Открыть сайт',openSite):action('Встать',exitDesk)}
     case s.AISLE:
       if(distance(player,throat)<.42||distance(player,throat)<.79&&facing({x:holeX,z:frontWall})>.20)return action('Протиснуться боком',()=>squeeze('aisle'));
-      if(distance(player,meshAisle)<.76&&facing({x:meshX,z:R.fenceZ})>.20)return action('Пригнуться',()=>crouchAtMesh(false));
+      if(distance(player,meshAisle)<.76)
+        return action('Пролезть',()=>passMesh(false));
       return null;
-    case s.CROUCH:
-      if(facing({x:meshX,z:R.fenceZ})<-.45)
-        return action('Выпрямиться',()=>run([keyframe(eyeAt(player,V.stand),.45)],meshInto?s.ENTRY:s.AISLE));
-      return action('Пролезть',passMesh);
     case s.SIT:case s.LIE:return action('Встать',leavePlace);
     case s.ENTRY:{
       const d=distance(player,deskSeat);
       if(d<V.reach&&facing(deskSeat)>.20)return action('Сесть за стол',enterDesk);
-      if(behindBin())return action('Пролезть через дырку — пригнуться',()=>crouchAtMesh(true));
+      const gate=distance(player,meshFace);
+      if((gate<.42||gate<.80&&facing({x:meshX,z:R.fenceZ})>.20)&&clearSegment(player,meshFace,'entry'))
+        return action('Пролезть',()=>passMesh(true));
       return null}
     case s.HALL:{
       const gate=distance(player,hallLanding);
@@ -1033,7 +1030,7 @@ function setHallControlFromUI(){
 }
 
 function pause(){
-  resetInput();keys.clear();dragId=null;active=false;dragMode=false;freeLook=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
+  resetInput();dragId=null;active=false;dragMode=false;freeLook=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
 }
 function stopControl(){
   pause();if(document.pointerLockElement===canvas)document.exitPointerLock()
@@ -1050,7 +1047,7 @@ function engage(){
   try{const p=canvas.requestPointerLock();if(p?.catch)p.catch(fallback)}catch{fallback()}
 }
 document.addEventListener('pointerlockchange',()=>{
-  keys.clear();
+  resetInput();
   if(document.pointerLockElement===canvas){
     if(modal){stopControl();return}
     active=true;started=true;dragMode=false;freeLook=false;lastMouseMove=performance.now();updateUI()
@@ -1081,7 +1078,7 @@ window.addEventListener('keydown',e=>{
   if(entryAnimation&&e.code!=='Escape')return;
   if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
   if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
-  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.ctrlKey||e.metaKey||e.altKey){resetInput();return}
   if(e.code==='KeyT'&&!e.repeat&&!(e.target?.tagName==='INPUT'&&['text','search','email','password','url','tel','number'].includes(e.target.type))&&e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable){
     if(modal==='tech'){e.preventDefault();closeTechPanel();return}
     if(controlPanelAccess()){e.preventDefault();openTechPanel();return}
@@ -1089,10 +1086,23 @@ window.addEventListener('keydown',e=>{
   if(!active||modal)return;
   if(e.code==='KeyF'&&torchHeld){e.preventDefault();if(!e.repeat)setTorchLight(!torchBeam.visible);return}
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
-  if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
+  if(movementKeys.has(e.code)){
+    e.preventDefault();
+    if(motion)return;
+    const now=performance.now();
+    // Автоповтор поддерживает только уже нажатую клавишу, никогда не возобновляет
+    // движение после смены сцены, потери фокуса или истечения срока.
+    if(e.repeat&&!(keys.get(e.code)>now))return;
+    keys.set(e.code,now+(e.repeat?450:1250));
+  }
 });
-window.addEventListener('keyup',e=>keys.delete(e.code));
+window.addEventListener('keyup',e=>{
+  keys.delete(e.code);
+  if(['Meta','Control','Alt'].includes(e.key))resetInput();
+},true);
+canvas.addEventListener('blur',resetInput);
 window.addEventListener('blur',stopControl);
+window.addEventListener('pagehide',stopControl);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopControl()});
 el('action').addEventListener('click',invoke);
 // При захваченной мыши можно регулировать громкость колесом; Esc освобождает курсор для слайдера.
@@ -1118,7 +1128,7 @@ function closeSite(){
   // iframe не разрешают немедленный повторный захват курсора: тогда обзор
   // работает без захвата, до следующего обычного клика по сцене.
   el('frameWrap').replaceChildren();el('site').hidden=true;modal='';el('ui').inert=false;
-  resetInput();keys.clear();dragId=null;dragMode=false;freeLook=true;active=true;started=true;
+  resetInput();dragId=null;dragMode=false;freeLook=true;active=true;started=true;
   lastMouseMove=performance.now();current=null;canvas.focus({preventScroll:true});
   engage();syncCamera();current=chooseAction();updateUI();
   prevTime=performance.now();dirty=true;if(!drawHandle)drawHandle=requestAnimationFrame(draw)
@@ -1204,7 +1214,7 @@ function tickEntrance(dt){
 }
 // Утечка баса через лаз: отдельная от общего микса, непрерывная по координатам.
 function exteriorLeak(){
-  const outside=v=>[s.ENTRY,s.DESK,s.CROUCH,s.MESH,s.AISLE].includes(v);
+  const outside=v=>[s.ENTRY,s.DESK,s.MESH,s.AISLE].includes(v);
   if(player.state===s.SQUEEZE)return .060*T.MathUtils.smoothstep(player.z,curtainZ-.05,frontWall+.10);
   let weight=outside(player.state)?1:0;
   if(motion){const q=clamp(motion.progressTime/motion.total,0,1);weight=lerp(Number(outside(motion.frames[0].state)),Number(outside(motion.next)),q);}
