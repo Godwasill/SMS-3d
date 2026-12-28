@@ -603,7 +603,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       const nx=n.getX(i),ny=n.getY(i);
       for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(-ny*pos.getX(j)+nx*pos.getY(j))/.68:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/.68:pos.getY(j)/R.height)
     }
-    geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,true)
+    geo.addGroup(start,pos.count-start,prev);return obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,true)
   }
   function fence(){
     const cx=R.fenceOpeningX,h=R.fenceOpeningHeight,w=R.fenceOpeningWidth,z=R.fenceZ;
@@ -678,7 +678,8 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       for(const y of [.38,1.72,2.79])cyl(scene,x,y,z,.030,.018,steel)
     }
     bar(scene,[-half,R.height-.09,z],[half,R.height-.09,z],.025,M.iron);
-    bar(scene,[rightPost,.061,z],[half,.061,z],.014,M.iron)
+    bar(scene,[rightPost,.061,z],[half,.061,z],.014,M.iron);
+    return mesh
   }
   function container(p,B){
     contact(p,0,0,B.w*1.43,B.d*1.72);

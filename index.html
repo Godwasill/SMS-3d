@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v16.6 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v16.7 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -152,7 +152,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 </div></div>
 
 </main>
-<script src="./visual.js?v=16.5"></script>
+<script src="./visual.js?v=16.7"></script>
 <script src="./sound.js?v=16.6"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
@@ -181,7 +181,7 @@ const CONFIG = {
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.40,deskAmbient:.20,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.40,deskAmbient:.20,entryLevel:.75,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28,
     quality:{dpr:[.75,1,1.25,1.6],shadow:[512,768,1024,1024],initial:2,adaptive:true}},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
@@ -408,12 +408,12 @@ box(scene,0,R.height+.06,(frontWall-end)/2,R.width,.12,end+frontWall,M.hallCeili
 const visual=window.createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,
   contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate:()=>{assetDirty=true}});
 const entranceDoor=visual.entranceDoor();
-visual.divider();
+const dividerMesh=visual.divider();
 ASSETS.posters.forEach(visual.poster);
 ASSETS.graffiti.filter(g=>g.parent!=='bin').forEach(g=>graffiti(g,scene));
 for(const x of [-2.88,2.45]){bar(scene,[x,R.height-.09,frontWall],[x,R.height-.09,end],.021,M.iron)}
 for(const y of [R.height-.18,R.height-.25])bar(scene,[-half,y,frontWall+.08],[half,y,frontWall+.08],.016,M.steel);
-visual.fence();
+const fenceMesh=visual.fence();
 const fabric=C.curtain, curtainLeft=half-R.holeWidth-fabric.sideCover,curtainRight=half-.015;
 const curtains=[];
 for(const side of [-1,1]){
@@ -464,7 +464,7 @@ function localAt(o,x,z){return {x:o.x+Math.cos(o.angle)*x+Math.sin(o.angle)*z,z:
 const screen=ASSETS.screen,monX=screen.x,monZ=screen.z,monY=D.h+screen.y,chairZ=.80;
 visual.workstation(desk,D,monX,monY,monZ,chairZ);
 const torchDock=node(-.56,D.h+.001,.17,0,desk),torch=visual.flashlight(torchDock);
-const torchFocus=torchDock.localToWorld(vec(0,.09,0));
+const torchFocus=torch.body.localToWorld(vec(0,.09,0));
 scene.add(cam);
 const crt=canvasTexture(640,440,(g,w,h)=>{
   g.fillStyle='#252e22';g.fillRect(0,0,w,h);g.fillStyle='#c2de9a';g.strokeStyle='#b0c98e';
@@ -575,21 +575,132 @@ function setTorchLight(on){
   torchBeam.visible=on;torch.bulb.emissiveIntensity=on?1.5:.12;
   renderer.shadowMap.needsUpdate=true;dirty=true;
 }
-function handleTorch(){
-  torchHeld=!torchHeld;
-  if(torchHeld){
-    cam.add(torch.body);
-    torch.body.position.set(Math.min(.12,.080*cam.aspect),-.092,-.20);
-    torch.body.quaternion.setFromUnitVectors(up,vec(-.065,.048,-1).normalize());
-    flash('Фонарик в руке · F — свет');
-  }else{
-    torchDock.add(torch.body);torch.body.position.set(0,0,0);torch.body.quaternion.identity();
+// Фонарик сохраняет собственное положение в сцене. Коллизии используют
+// компактные ориентированные объёмы существующих объектов.
+const torchLength=.206,torchRadius=.038,torchReach=1.95;
+const torchSolids=[],probeBox=new T.Box3(),expandedBox=new T.Box3(),probeRay=new T.Ray();
+const probeFrom=vec(0,0,0),probeTo=vec(0,0,0),probeHit=vec(0,0,0),probeMargin=vec(0,0,0);
+function addTorchSolid(bounds,matrix=new T.Matrix4()){
+  torchSolids.push({bounds:bounds.clone(),world:bounds.clone().applyMatrix4(matrix),
+    inverse:matrix.clone().invert(),scale:vec(0,0,0).setFromMatrixScale(matrix)});
+}
+function torchBox(x0,y0,z0,x1,y1,z1){addTorchSolid(new T.Box3(vec(x0,y0,z0),vec(x1,y1,z1)))}
+function buildTorchSolids(){
+  scene.updateMatrixWorld(true);
+  const parts=new Set();torch.body.traverse(o=>parts.add(o));
+  scene.traverse(o=>{
+    if(!o.isMesh||o.isInstancedMesh||parts.has(o)||o===dividerMesh||o===fenceMesh)return;
+    if([].concat(o.material).every(m=>m.transparent))return;
+    const geo=o.geometry;if(!geo.boundingBox)geo.computeBoundingBox();
+    if(!geo.boundingBox.isEmpty())addTorchSolid(geo.boundingBox,o.matrixWorld);
+  });
+  // Сетка и перегородка имеют проёмы: сохраняем свободный просвет.
+  const left=R.fenceOpeningX-R.fenceOpeningWidth*.31,right=R.fenceOpeningX+R.fenceOpeningWidth*.31;
+  const z0=R.fenceZ-.014,z1=R.fenceZ+.014,h=R.fenceOpeningHeight*.83;
+  torchBox(-half,0,z0,left,R.height,z1);
+  torchBox(right,0,z0,half,R.height,z1);
+  torchBox(left,h,z0,right,R.height,z1);
+  // Загнутые проволоки у рваного края выступают из плоскости сетки.
+  const tornLeft=R.fenceOpeningX-R.fenceOpeningWidth,tornRight=R.fenceOpeningX+R.fenceOpeningWidth;
+  torchBox(tornLeft,0,R.fenceZ-.052,left,h+.56,R.fenceZ+.145);
+  torchBox(right,0,R.fenceZ-.052,tornRight,h+.56,R.fenceZ+.145);
+  torchBox(left,h,R.fenceZ-.052,right,h+.72,R.fenceZ+.145);
+  torchBox(-half,0,hallWall,half-R.holeWidth+.018,R.height,frontWall);
+  torchBox(half-R.holeWidth,R.fenceOpeningHeight-.018,hallWall,half,R.height,frontWall);
+}
+function torchHit(from,to,radius=0,support=-Infinity,solids=torchSolids){
+  probeBox.setFromPoints([from,to]).expandByScalar(radius);
+  let nearest=Infinity;
+  for(const c of solids){
+    if(c.world.max.y<=support||!c.world.intersectsBox(probeBox))continue;
+    probeFrom.copy(from).applyMatrix4(c.inverse);probeTo.copy(to).applyMatrix4(c.inverse);
+    probeMargin.set(radius/c.scale.x,radius/c.scale.y,radius/c.scale.z);
+    expandedBox.min.copy(c.bounds.min).sub(probeMargin);expandedBox.max.copy(c.bounds.max).add(probeMargin);
+    if(expandedBox.containsPoint(probeFrom))return 0;
+    probeRay.origin.copy(probeFrom);probeRay.direction.subVectors(probeTo,probeFrom);
+    const length=probeRay.direction.length();if(length<1e-7)continue;
+    probeRay.direction.multiplyScalar(1/length);
+    if(probeRay.intersectBox(expandedBox,probeHit)){
+      const fraction=probeHit.distanceTo(probeFrom)/length;
+      if(fraction<=1)nearest=Math.min(nearest,fraction)
+    }
   }
-  setTorchLight(torchHeld);
+  return nearest;
+}
+// Подыскиваем положение в руке, в котором весь корпус остаётся перед препятствием.
+const handAxis=vec(-.065,.048,-1).normalize(),foldAxis=vec(-.97,.12,-.22).normalize();
+const handBase=vec(0,0,0),handTip=vec(0,0,0);
+let handCache='';
+function updateTorchHeld(){
+  if(!torchHeld)return;
+  const key=[...cam.matrixWorld.elements,cam.aspect].join('/');
+  if(key===handCache)return;handCache=key;
+  const x=Math.min(.12,.080*cam.aspect);
+  const poses=[[vec(x,-.092,-.20),handAxis],[vec(x*.7,-.092,-.085),handAxis],
+    [vec(x,-.065,-.085),foldAxis],[vec(-x,-.065,-.085),vec(-foldAxis.x,foldAxis.y,foldAxis.z)]];
+  const nearby=torchSolids.filter(c=>c.world.distanceToPoint(cam.position)<.52);
+  for(const [base,axis] of poses){
+    handBase.copy(base).applyMatrix4(cam.matrixWorld);
+    handTip.copy(base).addScaledVector(axis,torchLength).applyMatrix4(cam.matrixWorld);
+    if(torchHit(cam.position,handTip,.008,-Infinity,nearby)!==Infinity||
+      torchHit(handBase,handTip,torchRadius,-Infinity,nearby)!==Infinity)continue;
+    torch.body.position.copy(base);torch.body.quaternion.setFromUnitVectors(up,axis);
+    torch.body.visible=true;torch.body.updateMatrixWorld(true);return
+  }
+  // В тесной щели рука на мгновение убирается, вместо пересечения стены.
+  torch.body.visible=false;
+}
+function setTorchPlaced(placed){
+  torch.body.visible=true;
+  torch.body.traverse(o=>{if(o.isMesh)o.castShadow=placed&&![].concat(o.material).some(m=>m.transparent)});
+  renderer.shadowMap.needsUpdate=true;dirty=true;
+}
+function handleTorch(){
+  if(torchHeld)return;
+  torchHeld=true;cam.add(torch.body);handCache='';
+  setTorchPlaced(false);setTorchLight(false);updateTorchHeld();
+  flash('Фонарик в руке · F — свет · X — положить');
+}
+function supportHeight(x,z){
+  if(Math.abs(x)>half-.025||Math.abs(z)>end-.025)return null;
+  const top=cam.position.y+.025,from=vec(x,top,z),to=vec(x,-.06,z);
+  const hit=torchHit(from,to);
+  return hit>0&&hit<=1?lerp(top,-.06,hit):null
+}
+function placeTorch(){
+  if(!torchHeld)return;
+  const direction=cam.getWorldDirection(vec(0,0,0)),forward=vec(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
+  const right=vec(-forward.z,0,forward.x),from=cam.position;
+  const endPoint=from.clone().addScaledVector(direction,torchReach),hit=torchHit(from,endPoint);
+  const destinations=[];
+  if(hit<=1){
+    const aimPoint=from.clone().lerp(endPoint,hit);
+    destinations.push(aimPoint,aimPoint.clone().addScaledVector(forward,-.09));
+  }
+  for(const d of [.68,.45,.26]){
+    const p=from.clone().addScaledVector(forward,d);
+    destinations.push(p,p.clone().addScaledVector(right,.28),p.clone().addScaledVector(right,-.28))
+  }
+  for(const p of destinations){
+    for(const heading of [forward,right]){
+      const heel=p.clone().addScaledVector(heading,-.091),nose=p.clone().addScaledVector(heading,.091);
+      const heights=[heel,p,nose].map(q=>supportHeight(q.x,q.z));
+      if(heights.some(y=>y===null)||Math.max(...heights)-Math.min(...heights)>.027)continue;
+      const floor=Math.max(...heights),axis=heading.clone();axis.y=.083;axis.normalize();
+      const base=vec(p.x-axis.x*torchLength/2,floor+.022,p.z-axis.z*torchLength/2);
+      const tip=base.clone().addScaledVector(axis,torchLength),focus=base.clone().addScaledVector(axis,.105);
+      if(from.distanceTo(focus)>torchReach||torchHit(from,focus,.003)!==Infinity||
+        torchHit(base,tip,torchRadius,floor+.003)!==Infinity)continue;
+      torchHeld=false;scene.add(torch.body);torch.body.position.copy(base);
+      torch.body.quaternion.setFromUnitVectors(up,axis);torch.body.updateMatrixWorld(true);
+      torchFocus.copy(focus);setTorchPlaced(true);flash('Фонарик оставлен');return
+    }
+  }
+  flash('Нет свободной поверхности рядом');
 }
 // Предустановки пульта T. Проценты отражённого света — множители базовых уровней.
 // Ambient: 100% = 0.15. Входная зона не зависит от этих настроек.
-const hallControl={angleDeg:66,power:180,color:'#ffffff',balance:52,wallBounce:17,floorBounce:10,ambient:0};
+const hallControl={angleDeg:66,power:87,color:'#ffffff',balance:52,wallBounce:17,floorBounce:10,ambient:0};
 const deskLampControl={power:L.deskLampPercent};
 const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
 function applyDeskLamp(){
@@ -659,6 +770,7 @@ function batch(root,skip){
     mesh.castShadow=a.castShadow;mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh)
   }
 }
+buildTorchSolids();
 batch(scene,visual.excluded);
 const fixedShadows=[];
 scene.traverse(o=>{
@@ -910,11 +1022,10 @@ const ray=new T.Raycaster(),screenCenter=new T.Vector2(0,0);
 function action(label,fn){return {label,fn}}
 function chooseAction(){
   if(entryAnimation||motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
-  if(player.state===s.ENTRY||player.state===s.DESK){
-    ray.setFromCamera(screenCenter,cam);
-    if(cam.position.distanceToSquared(torchFocus)<1.47**2&&ray.ray.distanceSqToPoint(torchFocus)<.105**2)
-      return action(torchHeld?'Положить фонарик':'Взять фонарик',handleTorch);
-  }
+  ray.setFromCamera(screenCenter,cam);
+  if(!torchHeld&&cam.position.distanceToSquared(torchFocus)<torchReach**2&&
+    ray.ray.distanceSqToPoint(torchFocus)<.105**2&&torchHit(cam.position,torchFocus,.003)===Infinity)
+    return action('Взять фонарик',handleTorch);
   switch(player.state){
     case s.DESK:{
       return ray.intersectObject(monitor,false).length?action('Открыть сайт',openSite):action('Встать',exitDesk)}
@@ -967,7 +1078,7 @@ function updateUI(){
   el('action').hidden=!actionVisible();
   if(current)el('action').querySelector('span').textContent=current.label;
 }
-function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
+function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld();updateTorchHeld()}
 function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
 function controlPanelAccess(){return entered&&!entryAnimation&&!modal}
 function syncTechPanel(){
@@ -1077,14 +1188,17 @@ window.addEventListener('keydown',e=>{
   if(!entered){if(ready&&e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
   if(entryAnimation&&e.code!=='Escape')return;
   if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
-  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
+  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();invoke();return}
   if(e.ctrlKey||e.metaKey||e.altKey){resetInput();return}
   if(e.code==='KeyT'&&!e.repeat&&!(e.target?.tagName==='INPUT'&&['text','search','email','password','url','tel','number'].includes(e.target.type))&&e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable){
     if(modal==='tech'){e.preventDefault();closeTechPanel();return}
     if(controlPanelAccess()){e.preventDefault();openTechPanel();return}
   }
+  if(!modal&&!motion&&torchHeld&&(active||[s.SIT,s.LIE].includes(player.state))){
+    if(e.code==='KeyF'){e.preventDefault();if(!e.repeat)setTorchLight(!torchBeam.visible);return}
+    if(e.code==='KeyX'){e.preventDefault();if(!e.repeat){syncCamera();placeTorch()}return}
+  }
   if(!active||modal)return;
-  if(e.code==='KeyF'&&torchHeld){e.preventDefault();if(!e.repeat)setTorchLight(!torchBeam.visible);return}
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){
     e.preventDefault();
@@ -1229,7 +1343,7 @@ function resize(){
   dirty=true;
   const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
   renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
-  if(torchHeld)torch.body.position.x=Math.min(.12,.080*cam.aspect)
+  if(torchHeld){handCache='';updateTorchHeld()}
 }
 window.addEventListener('resize',resize);resize();syncCamera();state(s.ENTRY);
 let prevTime=0,priorLabel=null,lastView=[],deskMix=0,previousRoomMix=-1,previousLightMix=-1;
@@ -1247,11 +1361,11 @@ function updateLighting(dt){
   const changed=roomMix!==previousRoomMix||lightMix!==previousLightMix;
   if(changed){
     // Локальные лампы не освещают соседнюю комнату, в том числе через щели карты теней.
-    for(const {light,level} of entryLights)light.intensity=level*roomMix;
+    for(const {light,level} of entryLights)light.intensity=level*roomMix*L.entryLevel;
     for(const {light,level} of hallLights)light.intensity=level*(1-roomMix);
     updateBounce(roomMix);
     // Умеренная адаптация зрения: фон за монитором остаётся читаемым.
-    ambient.intensity=lerp(.15*hallControl.ambient/100,lerp(L.hemisphere,L.deskAmbient,deskMix),roomMix);
+    ambient.intensity=lerp(.15*hallControl.ambient/100,L.entryLevel*lerp(L.hemisphere,L.deskAmbient,deskMix),roomMix);
     ambient.color.set(L.sky);
     renderer.toneMappingExposure=lerp(1.08*L.hallExposure,1.08,roomMix);
     previousRoomMix=roomMix;previousLightMix=lightMix;
@@ -1320,7 +1434,7 @@ function draw(time){
   // Дверь, пульт или смена качества обновляют освещение всей сцены.
   // При повороте фонарика обновляется только его небольшая карта теней.
   if(renderer.shadowMap.needsUpdate){for(const shadow of fixedShadows)shadow.needsUpdate=true}
-  else if(torchBeam.visible&&(moving||clothChanged))renderer.shadowMap.needsUpdate=true;
+  else if(torchBeam.visible&&(torchHeld&&moving||clothChanged))renderer.shadowMap.needsUpdate=true;
   if(!document.hidden&&modal!=='site'&&(crtChanged||ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||moving)){
     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false;
     observeQuality(time,moving||clothChanged||lightingChanged);
