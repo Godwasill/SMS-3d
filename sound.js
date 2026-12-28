@@ -193,8 +193,8 @@
   }
   // Синтетические импульсные характеристики: chamber — рассеянные отражения,
   // spring — дисперсионные затухающие chirp/«boing». Ни одного аудиофайла.
-  function impulse(ctx,kind){
-    const seconds=C[kind].seconds,sr=ctx.sampleRate,len=Math.ceil(seconds*sr),buf=ctx.createBuffer(2,len,sr);
+  function impulse(ctx,kind,seconds=C[kind].seconds){
+    const sr=ctx.sampleRate,len=Math.ceil(seconds*sr),buf=ctx.createBuffer(2,len,sr);
     for(let ch=0;ch<2;ch++){
       const r=prng(hash(seedInt,kind==='chamber'?0x1001+ch:0x2001+ch)),a=buf.getChannelData(ch);let smooth=0;
       for(let i=0;i<len;i++){
@@ -283,9 +283,19 @@
     // Запас 75→100% теперь не поглощается лимитером; обе семьи и FX масштабируются вместе.
     const leakFade=gain(ctx,0);leak.connect(leakFade).connect(makeup);
     mixBus.connect(hp).connect(comp).connect(form).connect(perception).connect(level).connect(makeup).connect(limiter).connect(ceiling).connect(master).connect(outputGate).connect(output);
-    const graph={families,fm,leak,leakFade,sampleRate:ctx.sampleRate,form,perception,level,master,analyzer,wet,outputGate,
+    // Foley не зависит от фильтра/уровня музыкальных залов, но проходит
+    // через общий лимитер и пользовательскую громкость. Создаётся по требованию.
+    let foleyBus=null;
+    const getFoleyBus=()=>{
+      if(foleyBus)return foleyBus;
+      foleyBus=gain(ctx);const reverb=ctx.createConvolver(),wet=gain(ctx,.49);
+      reverb.buffer=impulse(ctx,'chamber',1.5);reverb.normalize=true;
+      foleyBus.connect(limiter);foleyBus.connect(reverb).connect(wet).connect(limiter);
+      return foleyBus
+    };
+    const graph={families,fm,leak,leakFade,getFoleyBus,sampleRate:ctx.sampleRate,form,perception,level,master,analyzer,wet,outputGate,
       fmSendMode:null,lastSeqRevision:-1,primeSends:[.20,.07,.08,.10],
-      dispose(){outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();fm.evoGate.disconnect();leak.disconnect();leakFade.disconnect();}};
+      dispose(){foleyBus?.disconnect();outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();fm.evoGate.disconnect();leak.disconnect();leakFade.disconnect();}};
     applyFMFilter(graph,fmFilter,ctx.currentTime,true);return graph;
   }
   function panner(ctx,where){const p=ctx.createStereoPanner();p.pan.value=where;return p}
@@ -506,6 +516,62 @@
     if(ctx){graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);graph.leak.gain.value=leakTarget;}
     await activate();if(wasStarted)begin();return seed;
   }
+  // Короткие оригинальные шумовые жесты: ткань, скрип опоры, сталь,
+  // шаги и посадка предмета. Случайность изолирована от seed композиции.
+  const foleyNoise=new WeakMap();
+  function noiseBuffer(ac){
+    if(foleyNoise.has(ac))return foleyNoise.get(ac);
+    const b=ac.createBuffer(1,Math.ceil(ac.sampleRate*2),ac.sampleRate),a=b.getChannelData(0);
+    let last=0;for(let i=0;i<a.length;i++){const n=Math.random()*2-1;last=.72*last+.28*n;a[i]=.65*n+.35*last}
+    foleyNoise.set(ac,b);return b
+  }
+  function foleyGesture(ac,bus,name,t){
+    const noise=(offset,duration,level,low,high,attack=.025)=>{
+      const at=t+offset,src=ac.createBufferSource(),hp=filt(ac,'highpass',low,.65),
+        lp=filt(ac,'lowpass',Math.min(high,ac.sampleRate*.45),.7),a=gain(ac,0);
+      src.buffer=noiseBuffer(ac);src.playbackRate.value=.88+Math.random()*.24;
+      src.connect(hp).connect(lp).connect(a).connect(bus);
+      const rise=Math.min(attack,duration*.42);
+      envelope(a.gain,at,rise,duration*.12,Math.max(.008,duration-rise-duration*.12),level);
+      src.start(at,Math.random()*.55);src.stop(at+duration+.012);
+      src.onended=()=>[src,hp,lp,a].forEach(n=>n.disconnect())
+    };
+    const resonance=(offset,hz,fall,level,glide=1)=>{
+      const at=t+offset,o=ac.createOscillator(),a=gain(ac,0);
+      o.frequency.setValueAtTime(hz*(.95+Math.random()*.1),at);
+      if(glide!==1)o.frequency.exponentialRampToValueAtTime(hz*glide,at+fall);
+      a.gain.setValueAtTime(0,at);a.gain.linearRampToValueAtTime(level,at+.003);
+      a.gain.exponentialRampToValueAtTime(.00001,at+fall);
+      o.connect(a).connect(bus);o.start(at);o.stop(at+fall+.005);
+      o.onended=()=>{o.disconnect();a.disconnect()}
+    };
+    const cloth=(at,level=1)=>{noise(at,.23,.14*level,290,3700,.048);noise(at+.105,.29,.10*level,510,5400,.05)};
+    const thud=(at,level=1)=>{noise(at,.12,.20*level,70,670,.005);resonance(at,75,.095,.085*level,.68)};
+    const metal=(at,level=1)=>{noise(at,.064,.20*level,700,7200,.003);
+      resonance(at,1430,.095,.044*level);resonance(at+.008,2360,.062,.027*level);};
+    const creak=(at,level=1)=>{noise(at,.31,.12*level,170,1050,.055);
+      resonance(at+.045,235,.17,.026*level,.76);noise(at+.16,.18,.09*level,300,1700,.055);};
+    switch(name){
+      case 'door':creak(0,.56);noise(.12,.34,.09,400,2100,.045);break;
+      case 'enter':thud(0,.52);noise(.025,.19,.13,480,2900,.018);thud(.39,.47);noise(.42,.20,.11,380,2500,.022);break;
+      case 'doorClose':thud(0,.42);metal(.032,.23);break;
+      case 'chairSit':cloth(0,.8);creak(.17,.77);thud(.29,.38);break;
+      case 'chairRise':creak(0,.63);cloth(.08,.83);noise(.31,.18,.085,250,1350,.032);break;
+      case 'matSit':cloth(0,.72);thud(.26,.24);break;
+      case 'matRise':cloth(0,.72);noise(.22,.20,.067,190,2600,.05);break;
+      case 'torchPick':noise(0,.15,.10,440,3900,.018);metal(.045,.34);cloth(.06,.30);break;
+      case 'torchDrop':thud(0,.41);metal(0,.74);metal(.074,.25);noise(.045,.13,.08,260,2300,.01);break;
+      case 'mesh':cloth(0,.84);metal(.13,.21);noise(.18,.40,.115,570,4250,.065);metal(.47,.14);break;
+      case 'squeeze':cloth(0,1);noise(.16,.48,.11,220,2500,.075);cloth(.32,.53);break;
+    }
+  }
+  function foley(name){
+    if(!ctx||!graph)return;
+    const emit=()=>{if(ctx?.state==='running'&&graph)foleyGesture(ctx,graph.getFoleyBus(),name,clock()+.012)};
+    if(ctx.state==='running')emit();else{
+      const at=performance.now();activate().then(()=>{if(performance.now()-at<700)emit()}).catch(()=>{})
+    }
+  }
   function setState(next){state=next;motion=null;if(next!=='silence'&&ctx?.state==='running')begin();apply(parameters(next),.07)}
   function beginTransition(next){
     motion={from:target.slice(),to:parameters(next)};
@@ -538,7 +604,7 @@
     slider=document.createElement('input');slider.id='audioVolume';slider.type='range';slider.min='0';slider.max='100';slider.step='1';slider.value=String(Math.round(volume*100));slider.setAttribute('aria-label','Громкость');
     slider.addEventListener('input',()=>{volume=Number(slider.value)/100;if(graph)graph.master.gain.setTargetAtTime(volume,clock(),.045)});
     wrap.append(zero,slider);osm.audio.controls.replaceChildren(wrap);
-    osm.audio.connect({activate,setState,beginTransition,setMotionProgress,setLeak});
+    osm.audio.connect({activate,setState,beginTransition,setMotionProgress,setLeak,foley});
   }
   async function renderTest(seconds=45,mode=fmMode,testVolume=1){
     if(!FM_MODES.includes(mode))throw Error('Unknown FM mode');

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v16.7 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v16.8 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -153,7 +153,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 </main>
 <script src="./visual.js?v=16.7"></script>
-<script src="./sound.js?v=16.6"></script>
+<script src="./sound.js?v=16.8"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -627,28 +627,103 @@ function torchHit(from,to,radius=0,support=-Infinity,solids=torchSolids){
   }
   return nearest;
 }
-// Подыскиваем положение в руке, в котором весь корпус остаётся перед препятствием.
-const handAxis=vec(-.065,.048,-1).normalize(),foldAxis=vec(-.97,.12,-.22).normalize();
-const handBase=vec(0,0,0),handTip=vec(0,0,0);
-let handCache='';
-function updateTorchHeld(){
-  if(!torchHeld)return;
-  const key=[...cam.matrixWorld.elements,cam.aspect].join('/');
-  if(key===handCache)return;handCache=key;
-  const x=Math.min(.12,.080*cam.aspect);
-  const poses=[[vec(x,-.092,-.20),handAxis],[vec(x*.7,-.092,-.085),handAxis],
-    [vec(x,-.065,-.085),foldAxis],[vec(-x,-.065,-.085),vec(-foldAxis.x,foldAxis.y,foldAxis.z)]];
-  const nearby=torchSolids.filter(c=>c.world.distanceToPoint(cam.position)<.52);
-  for(const [base,axis] of poses){
-    handBase.copy(base).applyMatrix4(cam.matrixWorld);
-    handTip.copy(base).addScaledVector(axis,torchLength).applyMatrix4(cam.matrixWorld);
-    if(torchHit(cam.position,handTip,.008,-Infinity,nearby)!==Infinity||
-      torchHit(handBase,handTip,torchRadius,-Infinity,nearby)!==Infinity)continue;
-    torch.body.position.copy(base);torch.body.quaternion.setFromUnitVectors(up,axis);
-    torch.body.visible=true;torch.body.updateMatrixWorld(true);return
+// Фонарик имеет одну ориентацию в руке. При препятствии он отводится
+// назад вдоль оси, без разворотов к камере; в проходе заранее убирается.
+const handAxis=vec(-.065,.048,-1).normalize(),handRotation=new T.Quaternion().setFromUnitVectors(up,handAxis);
+const handBase=vec(0,0,0),handTip=vec(0,0,0),handNominal=vec(0,0,0);
+const handWorld=vec(0,0,0),handWorldRotation=new T.Quaternion();
+const handCameraRotation=new T.Quaternion(),handEuler=new T.Euler(0,0,0,'YXZ');
+const handGuardFrom=vec(0,0,0),handGuardTo=vec(0,0,0);
+let handRetract=0,torchTransfer=null;
+function nominalHand(out){
+  return out.set(Math.min(.12,.080*cam.aspect),-.092,-.20)
+}
+function handPosition(amount,out){
+  return nominalHand(out).addScaledVector(handAxis,-amount)
+}
+function handClear(amount,radius,nearby){
+  handPosition(amount,handBase);
+  handTip.copy(handBase).addScaledVector(handAxis,torchLength).applyMatrix4(cam.matrixWorld);
+  handBase.applyMatrix4(cam.matrixWorld);
+  return torchHit(handBase,handTip,radius,-Infinity,nearby)===Infinity;
+}
+function safeRetraction(preferred,radius,nearby){
+  for(let i=0;i<=24;i++){
+    const amount=Math.min(.46,preferred+i*.02);
+    if(handClear(amount,radius,nearby))return amount;
+    if(amount===.46)break;
   }
-  // В тесной щели рука на мгновение убирается, вместо пересечения стены.
-  torch.body.visible=false;
+  return null;
+}
+// Не даём идти вперёд в нормальной позе, если корпус фонаря уже упирается
+// в предмет. Поворот головы, уход от стены и направленные переходы не блокируем.
+function handGuard(p){
+  handEuler.set(player.pitch,player.yaw,0,'YXZ');handCameraRotation.setFromEuler(handEuler);
+  handGuardFrom.set(p.x,p.y??player.y,p.z);
+  nominalHand(handGuardTo).addScaledVector(handAxis,torchLength+.045).applyQuaternion(handCameraRotation).add(handGuardFrom);
+  return torchHit(handGuardFrom,handGuardTo,torchRadius+.018);
+}
+function canWalkWithTorch(p){
+  if(!torchHeld||torchTransfer)return true;
+  // В обычных комнатах оставляем запас перед всеми стенами, чтобы
+  // поворот на месте рядом со стеной не требовал резкого отвода руки.
+  const zmin=player.state===s.ENTRY?R.fenceZ+.035:-end,zmax=player.state===s.ENTRY?end:hallWall;
+  const distances=v=>[half+v.x,half-v.x,v.z-zmin,zmax-v.z];
+  const before=distances(player),after=distances(p);
+  if(after.some((d,i)=>d<.445&&d<before[i]-.00001))return false;
+  const old=handGuard(player),next=handGuard(p);
+  return next===Infinity||old!==Infinity&&next>=old-.0001;
+}
+function updateTorch(dt=0){
+  if(!torchHeld&&!torchTransfer)return false;
+  const previous=handRetract;
+  if(torchHeld){
+    const tucked=motion&&[s.MESH,s.SQUEEZE].includes(player.state);
+    const preferred=tucked?.44:0;
+    const nearby=torchSolids.filter(c=>c.world.distanceToPoint(cam.position)<.66);
+    // Запас до касания даёт время на плавную реакцию даже при беге.
+    const wanted=safeRetraction(preferred,torchRadius+.060,nearby)
+      ??safeRetraction(preferred,torchRadius,nearby)??.46;
+    handRetract=lerp(handRetract,wanted,blend(dt,wanted>handRetract?(tucked?.14:.085):.18));
+    if(Math.abs(wanted-handRetract)<.0005)handRetract=wanted;
+    // Крайний случай (резкий поворот/низкий FPS): не пропускаем корпус сквозь стену.
+    if(!handClear(handRetract,torchRadius,nearby)){
+      handRetract=safeRetraction(handRetract,torchRadius,nearby)??.46;
+    }
+    handPosition(handRetract,handNominal);
+  }
+  if(torchTransfer){
+    const m=torchTransfer;
+    m.elapsed=Math.min(m.duration,m.elapsed+dt);
+    const t=m.elapsed/m.duration,u=t*t*(3-2*t);
+    if(m.pick){
+      handWorld.copy(handNominal).applyMatrix4(cam.matrixWorld);
+      handWorldRotation.copy(cam.quaternion).multiply(handRotation);
+    }else{handWorld.copy(m.to);handWorldRotation.copy(m.rotation)}
+    torch.body.position.copy(m.from).lerp(handWorld,u);
+    // Небольшой взмах вверх при снятии с поверхности и мягкое опускание.
+    torch.body.position.y+=Math.sin(PI*u)*m.arc;
+    torch.body.quaternion.copy(m.startRotation).slerp(handWorldRotation,u);
+    torch.body.updateMatrixWorld(true);
+    if(t>=1){
+      torchTransfer=null;
+      if(m.pick){
+        cam.attach(torch.body);torch.body.position.copy(handNominal);
+        torch.body.quaternion.copy(handRotation);
+      }else{
+        torchFocus.copy(m.focus);setTorchPlaced(true);
+        AUDIO.foley('torchDrop');
+        flash('Фонарик оставлен')
+      }
+      torch.body.updateMatrixWorld(true)
+    }
+    return true
+  }
+  if(torchHeld){
+    torch.body.position.copy(handNominal);torch.body.quaternion.copy(handRotation);
+    torch.body.visible=true;torch.body.updateMatrixWorld(true);
+  }
+  return previous!==handRetract
 }
 function setTorchPlaced(placed){
   torch.body.visible=true;
@@ -656,9 +731,11 @@ function setTorchPlaced(placed){
   renderer.shadowMap.needsUpdate=true;dirty=true;
 }
 function handleTorch(){
-  if(torchHeld)return;
-  torchHeld=true;cam.add(torch.body);handCache='';
-  setTorchPlaced(false);setTorchLight(false);updateTorchHeld();
+  if(torchHeld||torchTransfer)return;
+  scene.attach(torch.body);torchHeld=true;handRetract=0;
+  torchTransfer={pick:true,elapsed:0,duration:.48,arc:.09,
+    from:torch.body.position.clone(),startRotation:torch.body.quaternion.clone()};
+  setTorchPlaced(false);setTorchLight(false);AUDIO.foley('torchPick');
   flash('Фонарик в руке · F — свет · X — положить');
 }
 function supportHeight(x,z){
@@ -668,7 +745,7 @@ function supportHeight(x,z){
   return hit>0&&hit<=1?lerp(top,-.06,hit):null
 }
 function placeTorch(){
-  if(!torchHeld)return;
+  if(!torchHeld||torchTransfer)return;
   const direction=cam.getWorldDirection(vec(0,0,0)),forward=vec(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
   const right=vec(-forward.z,0,forward.x),from=cam.position;
   const endPoint=from.clone().addScaledVector(direction,torchReach),hit=torchHit(from,endPoint);
@@ -691,9 +768,11 @@ function placeTorch(){
       const tip=base.clone().addScaledVector(axis,torchLength),focus=base.clone().addScaledVector(axis,.105);
       if(from.distanceTo(focus)>torchReach||torchHit(from,focus,.003)!==Infinity||
         torchHit(base,tip,torchRadius,floor+.003)!==Infinity)continue;
-      torchHeld=false;scene.add(torch.body);torch.body.position.copy(base);
-      torch.body.quaternion.setFromUnitVectors(up,axis);torch.body.updateMatrixWorld(true);
-      torchFocus.copy(focus);setTorchPlaced(true);flash('Фонарик оставлен');return
+      scene.attach(torch.body);torchHeld=false;
+      torchTransfer={pick:false,elapsed:0,duration:clamp(.30+torch.body.position.distanceTo(base)*.24,.38,.66),arc:.055,
+        from:torch.body.position.clone(),startRotation:torch.body.quaternion.clone(),
+        to:base,rotation:new T.Quaternion().setFromUnitVectors(up,axis),focus};
+      setTorchPlaced(false);return
     }
   }
   flash('Нет свободной поверхности рядом');
@@ -788,7 +867,7 @@ let motion=null,active=false,started=false,dragMode=false,freeLook=false,dragId=
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
 let entered=false,ready=false,entryAnimation=null;
-const keys=new Map(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
 function eyeAt(p,y=V.stand,yaw=player.yaw,pitch=player.pitch){return {x:p.x,y,z:p.z,yaw,pitch}}
@@ -863,7 +942,7 @@ const meshX=R.fenceOpeningX,meshFace={x:meshX,z:R.fenceZ+.36},meshAisle={x:meshX
 const meshEye=Math.min(.93,R.fenceOpeningHeight-.18);
 const throat={x:holeX,z:aisleZ},hallLanding={x:holeX,z:curtainZ-.44};
 const duration=(a,b)=>Math.max(.16,distance(a,b)/V.guideSpeed);
-function keyframe(p,seconds){return {...p,seconds}}
+function keyframe(p,seconds,foley){return {...p,seconds,foley}}
 function run(frames,next,transit=null,done=null){
   resetInput();if(transit)state(transit,true);
   motion={frames:[{...player},...frames],index:1,elapsed:0,next,done,total:frames.reduce((a,f)=>a+f.seconds,0),progressTime:0};
@@ -881,16 +960,16 @@ function enterDesk(){
   const a=approach([deskAt(-.54,chairZ+.07),deskAt(.54,chairZ+.07)],'entry');if(!a)return;
   returnPoint=a.anchor;
   const at=aim(eyeAt(deskSeat,V.deskEye),screenWorld);
-  run([...a.frames,keyframe(at,.75)],s.DESK,null,()=>{headCenter=at.yaw})
+  run([...a.frames,keyframe(at,.75,'chairSit')],s.DESK,null,()=>{headCenter=at.yaw})
 }
-function exitDesk(){run([keyframe(eyeAt(returnPoint,V.stand,player.yaw,-.09),.78)],s.ENTRY)}
+function exitDesk(){run([keyframe(eyeAt(returnPoint,V.stand,player.yaw,-.09),.78,'chairRise')],s.ENTRY)}
 function passMesh(into){
   const before=into?meshFace:meshAisle,exit=into?meshAisle:meshFace,yaw=into?0:PI;
   const a=into?approach([before],'entry'):{frames:[keyframe(eyeAt(before),duration(player,before))]};
   if(!a)return;
   if(into)lastAisleDir=1;
   run([...a.frames,keyframe(eyeAt(before,meshEye,yaw,-.10),.45),
-    keyframe(eyeAt({x:meshX,z:R.fenceZ},meshEye,yaw,-.10),.48),
+    keyframe(eyeAt({x:meshX,z:R.fenceZ},meshEye,yaw,-.10),.48,'mesh'),
     keyframe(eyeAt(exit,meshEye,yaw,-.10),.46),
     keyframe(eyeAt(exit,V.stand,into?-1.38:PI,-.10),.52)],into?s.AISLE:s.ENTRY,s.MESH);
 }
@@ -903,7 +982,7 @@ function squeeze(side){
   // Лицом вдоль перегородки, левым или правым плечом вперёд.
   const eye=R.fenceOpeningHeight-.21,sideYaw=PI/2;
   run([...a.frames,keyframe(eyeAt(before,eye,sideYaw,-.06),.66),
-    keyframe(eyeAt(after,eye,sideYaw,-.06),distance(before,after)/.68),
+    keyframe(eyeAt(after,eye,sideYaw,-.06),distance(before,after)/.68,'squeeze'),
     keyframe(eyeAt(after,V.stand,hall?1.40:.76,-.10),.68)],hall?s.AISLE:s.HALL,s.SQUEEZE);
 }
 function localPlace(p,x,z){return localAt({x:p.x,z:p.z,angle:p.yaw},x,z)}
@@ -916,15 +995,17 @@ function takePlace(p){
   const a=approach(options,'hall');if(!a)return;
   selected=p;returnPoint=a.anchor;
   const lowered=eyeAt(a.anchor,y,yaw,.29);
-  run([...a.frames,keyframe(lowered,lying?.79:.57),keyframe(rest,.61)],lying?s.LIE:s.SIT,null,()=>{headCenter=yaw})
+  run([...a.frames,keyframe(lowered,lying?.79:.57,'matSit'),keyframe(rest,.61)],lying?s.LIE:s.SIT,null,()=>{headCenter=yaw})
 }
 function leavePlace(){
   const side=eyeAt(returnPoint,player.y,headCenter,.29),stand=eyeAt(returnPoint,V.stand,headCenter,-.12);
   if(!clearSegment(player,side,'hall')||!clearSegment(side,stand,'hall')){flash('Проход занят');return}
-  run([keyframe(side,.6),keyframe(stand,.74)],s.HALL,null,()=>{selected=null})
+  run([keyframe(side,.6,'matRise'),keyframe(stand,.74)],s.HALL,null,()=>{selected=null})
 }
 function tickMotion(dt){
-  const m=motion,a=m.frames[m.index-1],b=m.frames[m.index];const advance=Math.min(dt,b.seconds-m.elapsed);m.elapsed+=advance;m.progressTime+=advance;
+  const m=motion,a=m.frames[m.index-1],b=m.frames[m.index];
+  if(m.elapsed===0&&b.foley)AUDIO.foley(b.foley);
+  const advance=Math.min(dt,b.seconds-m.elapsed);m.elapsed+=advance;m.progressTime+=advance;
   const t=Math.min(1,m.elapsed/b.seconds),u=t*t*(3-2*t);
   for(const prop of ['x','y','z','pitch'])player[prop]=lerp(a[prop],b[prop],u);
   player.yaw=a.yaw+angleDiff(b.yaw,a.yaw)*u;
@@ -952,9 +1033,6 @@ function settleLook(dt){
   if(Math.abs(aimPitch-player.pitch)<.00001)player.pitch=aimPitch
 }
 function move(dt){
-  // Пропущенный keyup не должен оставлять движение включённым.
-  const now=performance.now();
-  for(const [key,until] of keys)if(now>=until)keys.delete(key);
   const side=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
     along=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
   const sn=Math.sin(player.yaw),co=Math.cos(player.yaw);
@@ -978,9 +1056,10 @@ function move(dt){
     return
   }
   const room=player.state===s.ENTRY?'entry':'hall';
-  if(clearSegment(player,{x,z,y:player.y},room)){player.x=x;player.z=z;return}
-  if(clearSegment(player,{x,z:player.z,y:player.y},room))player.x=x;else vx=0;
-  if(clearSegment(player,{x:player.x,z,y:player.y},room))player.z=z;else vz=0
+  const allowed=p=>clearSegment(player,p,room)&&canWalkWithTorch(p);
+  if(allowed({x,z,y:player.y})){player.x=x;player.z=z;return}
+  if(allowed({x,z:player.z,y:player.y}))player.x=x;else vx=0;
+  if(allowed({x:player.x,z,y:player.y}))player.z=z;else vz=0
 }
 function eyeMotion(dt,travel,guided){
   let offset=0,side=0,restYaw=0,restPitch=0;
@@ -1023,7 +1102,7 @@ function action(label,fn){return {label,fn}}
 function chooseAction(){
   if(entryAnimation||motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
   ray.setFromCamera(screenCenter,cam);
-  if(!torchHeld&&cam.position.distanceToSquared(torchFocus)<torchReach**2&&
+  if(!torchHeld&&!torchTransfer&&cam.position.distanceToSquared(torchFocus)<torchReach**2&&
     ray.ray.distanceSqToPoint(torchFocus)<.105**2&&torchHit(cam.position,torchFocus,.003)===Infinity)
     return action('Взять фонарик',handleTorch);
   switch(player.state){
@@ -1078,7 +1157,7 @@ function updateUI(){
   el('action').hidden=!actionVisible();
   if(current)el('action').querySelector('span').textContent=current.label;
 }
-function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld();updateTorchHeld()}
+function syncCamera(dt=0){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld();return updateTorch(dt)}
 function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
 function controlPanelAccess(){return entered&&!entryAnimation&&!modal}
 function syncTechPanel(){
@@ -1203,11 +1282,10 @@ window.addEventListener('keydown',e=>{
   if(movementKeys.has(e.code)){
     e.preventDefault();
     if(motion)return;
-    const now=performance.now();
-    // Автоповтор поддерживает только уже нажатую клавишу, никогда не возобновляет
-    // движение после смены сцены, потери фокуса или истечения срока.
-    if(e.repeat&&!(keys.get(e.code)>now))return;
-    keys.set(e.code,now+(e.repeat?450:1250));
+    // Удержание не зависит от системной частоты автоповтора. После сброса
+    // нужен новый физический keydown; повтор не может запустить движение снова.
+    if(e.repeat&&!keys.has(e.code))return;
+    keys.add(e.code);
   }
 });
 window.addEventListener('keyup',e=>{
@@ -1302,6 +1380,7 @@ const AUDIO={
   beginTransition(next){if(adapter?.beginTransition)safeAudio(()=>adapter.beginTransition(next))},
   setMotionProgress(value){if(adapter?.setMotionProgress)safeAudio(()=>adapter.setMotionProgress(value))},
   setLeak(value){if(adapter?.setLeak)safeAudio(()=>adapter.setLeak(value))},
+  foley(name){if(adapter?.foley)safeAudio(()=>adapter.foley(name))},
   get controls(){return el('audioControls')},
   get state(){return audioName}
 };
@@ -1319,6 +1398,9 @@ function enterExhibition(){
 el('enterExhibition').addEventListener('click',enterExhibition);
 function tickEntrance(dt){
   const m=entryAnimation;m.elapsed+=dt;const t=m.elapsed;
+  if(!m.doorSound&&t>=.18){m.doorSound=true;AUDIO.foley('door')}
+  if(!m.stepSound&&t>=.86){m.stepSound=true;AUDIO.foley('enter')}
+  if(!m.closeSound&&t>=1.92){m.closeSound=true;AUDIO.foley('doorClose')}
   const open=T.MathUtils.smoothstep(t,.10,.72)*(1-T.MathUtils.smoothstep(t,1.75,2.48));
   entranceDoor.rotation.y=-1.65*open;renderer.shadowMap.needsUpdate=true;
   const walk=T.MathUtils.smoothstep(t,.72,1.75);
@@ -1343,7 +1425,7 @@ function resize(){
   dirty=true;
   const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
   renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
-  if(torchHeld){handCache='';updateTorchHeld()}
+  if(torchHeld)dirty=true;
 }
 window.addEventListener('resize',resize);resize();syncCamera();state(s.ENTRY);
 let prevTime=0,priorLabel=null,lastView=[],deskMix=0,previousRoomMix=-1,previousLightMix=-1;
@@ -1406,7 +1488,7 @@ function draw(time){
     eyeMotion(dt,Math.hypot(player.x-x,player.z-z),guided);
     clothChanged=swayCurtain(dt)
   }
-  syncCamera();
+  const torchChanged=syncCamera(dt);
   if(!modal){
     current=chooseAction();const label=current?.label??null;
     if(label!==priorLabel||el('action').hidden===actionVisible()||el('pause').hidden===pauseVisible()||el('audioControls').hidden===meditationControlsVisible()){priorLabel=label;updateUI()}
@@ -1434,8 +1516,8 @@ function draw(time){
   // Дверь, пульт или смена качества обновляют освещение всей сцены.
   // При повороте фонарика обновляется только его небольшая карта теней.
   if(renderer.shadowMap.needsUpdate){for(const shadow of fixedShadows)shadow.needsUpdate=true}
-  else if(torchBeam.visible&&(torchHeld&&moving||clothChanged))renderer.shadowMap.needsUpdate=true;
-  if(!document.hidden&&modal!=='site'&&(crtChanged||ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||moving)){
+  else if(torchBeam.visible&&(torchHeld&&moving||torchChanged||clothChanged))renderer.shadowMap.needsUpdate=true;
+  if(!document.hidden&&modal!=='site'&&(crtChanged||ledChanged||clothChanged||lightingChanged||torchChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||moving)){
     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false;
     observeQuality(time,moving||clothChanged||lightingChanged);
   }else if(document.hidden||modal||!moving){lastQualityFrame=0;qualityFrames=[];}
