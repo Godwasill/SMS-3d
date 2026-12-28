@@ -583,13 +583,12 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     g.restore()
   }
   function divider(){
-    const l=R.holeX-R.holeWidth/2,r=l+R.holeWidth,h=R.holeHeight,sh=new T.Shape();
-    // Небольшой нахлёст на пол и примыкающие стены, но не на сам лаз.
+    const l=half-R.holeWidth,h=R.fenceOpeningHeight,sh=new T.Shape();
+    // Высокая боковая щель заканчивается прямо на перпендикулярной стене.
     sh.moveTo(-half-.015,-.06);sh.lineTo(l,-.06);sh.lineTo(l,0);
-    for(let j=1;j<=11;j++)sh.lineTo(l+(j===11?0:range(-.023,.01)),h*j/11);
-    for(let j=1;j<=22;j++)sh.lineTo(l+(r-l)*j/22,h+(j===22?0:range(-.013,.024)));
-    for(let j=10;j>=0;j--)sh.lineTo(r+(j?range(-.01,.022):0),h*j/11);
-    sh.lineTo(r,-.06);sh.lineTo(half+.015,-.06);sh.lineTo(half+.015,R.height+.025);sh.lineTo(-half-.015,R.height+.025);sh.closePath();
+    for(let j=1;j<=11;j++)sh.lineTo(l+(j===11?0:range(-.016,.009)),h*j/11);
+    for(let j=1;j<=12;j++)sh.lineTo(l+(R.holeWidth+.015)*j/12,h+(j===12?0:range(-.012,.018)));
+    sh.lineTo(half+.015,R.height+.025);sh.lineTo(-half-.015,R.height+.025);sh.closePath();
     const geo=new T.ExtrudeGeometry(sh,{depth:R.wallDepth,bevelEnabled:false}),pos=geo.attributes.position,n=geo.attributes.normal,uv=geo.attributes.uv;
     const raw=canvasTexture(384,384,(g,w,h)=>paintedWall(g,w,h,.68,.68,17,'raw'));
     raw.wrapS=raw.wrapT=T.RepeatWrapping;
@@ -785,6 +784,59 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     });
     return obj(geo,mat,p,0,0,0)
   }
+  function flashlight(dock){
+    const body=node(0,0,0,0,dock);excluded.add(body);
+    body.scale.set(.80,1.20,.80);
+    const brushed=canvasTexture(128,128,(g,w,h)=>{
+      g.fillStyle='#eeeae1';g.fillRect(0,0,w,h);
+      for(let y=0;y<h;y++){
+        const tone=.035+.028*Math.sin(y*2.39)+.016*Math.cos(y*.74);
+        g.fillStyle='rgba(93,82,68,'+tone+')';g.fillRect(0,y,w,1);
+      }
+    });
+    const nickel=material('#cecbbf',.48,.32,{map:brushed}),trim=material('#b6aa85',.55,.36);
+    const silver=material('#dedfd8',.50,.21,{side:T.DoubleSide});
+    // Мягкие отражения потолка и проёма для никеля без внешней HDR-карты.
+    const reflections=canvasTexture(256,128,(g,w,h)=>{
+      const ceiling=g.createLinearGradient(0,0,0,h);
+      for(const [t,color] of [[0,'#d5d6d2'],[.34,'#a9aca6'],[.57,'#545954'],[1,'#282922']])
+        ceiling.addColorStop(t,color);
+      g.fillStyle=ceiling;g.fillRect(0,0,w,h);
+      for(const [x,span] of [[36,30],[179,48]]){
+        const opening=g.createLinearGradient(x,0,x+span,0);
+        opening.addColorStop(0,'#eaece200');opening.addColorStop(.43,'#eeefe6');
+        opening.addColorStop(1,'#eaece200');g.fillStyle=opening;g.fillRect(x,12,span,72);
+      }
+    });
+    reflections.mapping=T.EquirectangularReflectionMapping;
+    for(const finish of [nickel,trim,silver]){finish.envMap=reflections;finish.envMapIntensity=.8}
+    // Профиль завальцованных кромок и раструба. Оптическая ось — локальная +Y.
+    lathe(body,'torch-shell',[[0,0],[.021,0],[.023,.002],[.023,.006],[.021,.008],
+      [.020,.012],[.020,.112],[.021,.116],[.021,.121],[.023,.128],[.029,.142],
+      [.037,.154],[.042,.159],[.043,.162],[.043,.168],[.041,.171],[.037,.170]],nickel);
+    for(const [y,r] of [[.006,.021],[.113,.021],[.162,.043]]){
+      lathe(body,'torch-ring-'+y,[[r,y],[r+.0014,y+.001],[r+.0014,y+.003],[r,y+.004]],trim);
+    }
+    // Штампованные рёбра рукояти рисуются одним вызовом.
+    const ridges=new T.InstancedMesh(new T.SphereGeometry(1,12,8),trim,18);
+    const stamp=new T.Object3D();
+    for(let i=0;i<18;i++){
+      const a=i*TAU/18;stamp.position.set(.0198*Math.sin(a),.062,.0198*Math.cos(a));
+      stamp.scale.set(.0016,.042,.0016);stamp.updateMatrix();ridges.setMatrixAt(i,stamp.matrix);
+    }
+    body.add(ridges);
+    rounded(body,0,.070,.020,.019,.044,.004,.004,trim);
+    rounded(body,0,.072,.023,.012,.018,.004,.003,nickel);
+    for(let i=-2;i<=2;i++)box(body,0,.072+i*.0027,.025,.009,.0009,.001,trim,false);
+    // Параболический отражатель, видимая колба и тонкая выпуклая линза.
+    lathe(body,'torch-reflector',[[.038,.168],[.035,.163],[.028,.157],[.020,.151],[.012,.147],[.005,.146]],silver);
+    const bulb=material('#fbefd8',.08,.25,{emissive:0xffe7b5,emissiveIntensity:.12});
+    obj(new T.SphereGeometry(.005,24,16),bulb,body,0,.150,0,false);
+    const glass=new T.MeshPhysicalMaterial({color:0xeaf4ee,roughness:.12,transparent:true,opacity:.14,depthWrite:false});
+    lathe(body,'torch-glass',[[.038,.169],[.029,.170],[.015,.171],[0,.1715]],glass);
+    body.traverse(o=>{if(o.isMesh)o.castShadow=false});
+    return {body,bulb};
+  }
   function subwoofer(parent){
     // Мембрана утоплена относительно фланца, вся лицевая поверхность открыта перед панелью.
     subCone=node(0,0,0,0,parent);excluded.add(subCone);
@@ -914,5 +966,5 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return changed
   }
-  return {workstation,entranceDoor,get deskLamp(){return deskLamp},subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
+  return {workstation,flashlight,entranceDoor,get deskLamp(){return deskLamp},subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
 };

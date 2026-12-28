@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v16.4 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v16.5 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -125,7 +125,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
     <form id="techForm" class="techGrid" autocomplete="off">
       <label>Ширина четырёх лучей <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
       <label>Мощность прожекторов <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
-      <label>Цвет прожекторов<input id="beamColor" type="color" value="#342ae9"></label>
+      <label>Цвет прожекторов<input id="beamColor" type="color" value="#ffffff"></label>
       <label>Баланс спотов (передняя / задняя пара) <span class="techValue" id="beamBalanceValue"></span><input id="beamBalance" type="range" min="0" max="100" step="1"></label>
       <div class="techHint" style="margin:0">Рассеянный свет · только звуковой зал</div>
       <label>Отражённый свет стен <span class="techValue" id="wallBounceValue"></span><input id="wallBounce" type="range" min="0" max="300" step="1"></label>
@@ -152,14 +152,14 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 </div></div>
 
 </main>
-<script src="./visual.js?v=16.3"></script>
+<script src="./visual.js?v=16.5"></script>
 <script src="./sound.js?v=16.4"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
   room:{width:8, length:12, height:3.5, fenceZ:3.10, corridorWidth:.63, wallDepth:.18,
     fenceOpeningX:-3.12, fenceOpeningWidth:.86, fenceOpeningHeight:1.27,
-    holeX:3.02, holeWidth:1.03, holeHeight:.60, curtainOffset:.23, entranceWidth:1.32},
+    holeWidth:.50, curtainOffset:.23, entranceWidth:1.32},
   bin:{x:-1.80,z:4.53,angle:.47,w:1.72,d:.98,h:1.36},
   desk:{x:3.12,z:4.57,angle:-1.20,w:1.58,d:.75,h:.75},
   rack:{x:-.04,z:-1.28,w:.62,d:.78,h:1.64,base:.83,subW:.79,subH:.63,subD:.82},
@@ -177,11 +177,11 @@ const CONFIG = {
     posterX:.37,posterWidth:1.07,posterHeight:1.40,posterY:1.79},
   curtain:{sideCover:.45,overlap:.16,height:3.5,parting:.135,sway:.072},
   camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.21,sitEye:.88,lieEye:.17,
-    proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:0,pitch:0},
+    radius:.195,spawn:{x:-.16,z:5.77,yaw:0,pitch:0},
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.105,deskAmbient:.065,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.72,deskAmbient:.36,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28,
     quality:{dpr:[.75,1,1.25,1.6],shadow:[512,768,1024,1024],initial:2,adaptive:true}},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
@@ -251,6 +251,7 @@ scene.background=new T.Color(P.plaster);
 cam.rotation.order='YXZ';
 const half=R.width/2, end=R.length/2, frontWall=R.fenceZ-R.corridorWidth,
   hallWall=frontWall-R.wallDepth, aisleZ=(R.fenceZ+frontWall)/2, curtainZ=hallWall-R.curtainOffset;
+const holeX=half-R.holeWidth/2;
 const clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp;
 let seed=C.randomSeed;
 function random(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
@@ -413,10 +414,11 @@ ASSETS.graffiti.filter(g=>g.parent!=='bin').forEach(g=>graffiti(g,scene));
 for(const x of [-2.88,2.45]){bar(scene,[x,R.height-.09,frontWall],[x,R.height-.09,end],.021,M.iron)}
 for(const y of [R.height-.18,R.height-.25])bar(scene,[-half,y,frontWall+.08],[half,y,frontWall+.08],.016,M.steel);
 visual.fence();
-const fabric=C.curtain, curtainWidth=R.holeWidth+2*fabric.sideCover;
+const fabric=C.curtain, curtainLeft=half-R.holeWidth-fabric.sideCover,curtainRight=half-.015;
 const curtains=[];
 for(const side of [-1,1]){
-  const h=Math.max(fabric.height,R.height+.014),w=(curtainWidth+fabric.overlap)/2;
+  const h=Math.max(fabric.height,R.height+.014),edge=side<0?curtainLeft:curtainRight;
+  const w=Math.abs(holeX-edge)+fabric.overlap/2;
   const geo=new T.PlaneGeometry(w,h,48,16),pos=geo.attributes.position;
   const weights=new Float32Array(pos.count);
   for(let i=0;i<pos.count;i++){
@@ -428,15 +430,15 @@ for(const side of [-1,1]){
     weights[i]=inner**1.6*v**1.3;
   }
   geo.computeVertexNormals();
-  obj(geo,M.cloth,scene,R.holeX+side*(curtainWidth-fabric.overlap)/4,h/2-.003,curtainZ,false);
+  obj(geo,M.cloth,scene,edge-side*w/2,h/2-.003,curtainZ,false);
   curtains.push({side,geo,pos,rest:pos.array.slice(),weights});
   const depth=hallWall-curtainZ+.035;
-  box(scene,R.holeX+side*curtainWidth/2,h/2-.003,curtainZ+depth/2-.015,.028,h,depth,M.cloth,false)
+  box(scene,edge,h/2-.003,curtainZ+depth/2-.015,.028,h,depth,M.cloth,false)
 }
-bar(scene,[R.holeX-curtainWidth/2,fabric.height+.015,curtainZ],[R.holeX+curtainWidth/2,fabric.height+.015,curtainZ],.014,M.iron);
+bar(scene,[curtainLeft,fabric.height+.015,curtainZ],[curtainRight,fabric.height+.015,curtainZ],.014,M.iron);
 let fabricPos=0,fabricSpeed=0;
 function swayCurtain(dt){
-  const reach=player.state===s.CRAWL?clamp(1-Math.abs(player.z-curtainZ)/.34,0,1):0;
+  const reach=player.state===s.SQUEEZE?clamp(1-Math.abs(player.z-curtainZ)/.34,0,1):0;
   const desired=(originSide==='aisle'?-1:1)*reach*reach*(3-2*reach);
   if(!desired&&!fabricPos&&!fabricSpeed)return false;
   fabricSpeed+=(46*(desired-fabricPos)-8*fabricSpeed)*dt;
@@ -461,6 +463,9 @@ function deskAt(x,z){return {x:D.x+Math.cos(D.angle)*x+Math.sin(D.angle)*z,z:D.z
 function localAt(o,x,z){return {x:o.x+Math.cos(o.angle)*x+Math.sin(o.angle)*z,z:o.z-Math.sin(o.angle)*x+Math.cos(o.angle)*z}}
 const screen=ASSETS.screen,monX=screen.x,monZ=screen.z,monY=D.h+screen.y,chairZ=.80;
 visual.workstation(desk,D,monX,monY,monZ,chairZ);
+const torchDock=node(-.56,D.h+.001,.17,0,desk),torch=visual.flashlight(torchDock);
+const torchFocus=torchDock.localToWorld(vec(0,.09,0));
+scene.add(cam);
 const crt=canvasTexture(640,440,(g,w,h)=>{
   g.fillStyle='#252e22';g.fillRect(0,0,w,h);g.fillStyle='#c2de9a';g.strokeStyle='#b0c98e';
   g.font='bold 29px Arial';g.fillText('ОБЩЕСТВО',27,47);g.fillText('САКРАЛЬНОЙ МАШИНЫ',27,80);
@@ -546,6 +551,9 @@ for(const sign of [-1,1])bar(flood,[sign*.19,-.09,0],[sign*.19,-.13,.13],.012,M.
 flood.updateWorldMatrix(true,true);
 const floodSource=floodHead.localToWorld(vec(0,0,.10));
 // Локальные источники рабочего места и бака относятся только к входной зоне.
+const fenceBounce=new T.PointLight(0xe9e3d6,5.5,3.8,2);
+fenceBounce.position.set(R.fenceOpeningX-.30,1.85,B.z+.10);
+scene.add(fenceBounce);
 const entryLights=[];
 scene.traverse(o=>{if(o.isLight)entryLights.push({light:o,level:o.intensity})});
 const ambient=new T.HemisphereLight(L.sky,L.ground,L.hemisphere);scene.add(ambient);
@@ -557,9 +565,31 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
+const torchBeam=new T.SpotLight(0xffefd3,5.5,5.8,.33,.79,2);
+torchBeam.position.y=.175;torchBeam.target.position.y=2;torchBeam.visible=false;
+torch.body.add(torchBeam,torchBeam.target);
+torchBeam.castShadow=true;torchBeam.shadow.mapSize.set(256,256);
+torchBeam.shadow.camera.near=.035;torchBeam.shadow.bias=-.0004;torchBeam.shadow.normalBias=.004;
+let torchHeld=false;
+function setTorchLight(on){
+  torchBeam.visible=on;torch.bulb.emissiveIntensity=on?1.5:.12;
+  renderer.shadowMap.needsUpdate=true;dirty=true;
+}
+function handleTorch(){
+  torchHeld=!torchHeld;
+  if(torchHeld){
+    cam.add(torch.body);
+    torch.body.position.set(Math.min(.12,.080*cam.aspect),-.092,-.20);
+    torch.body.quaternion.setFromUnitVectors(up,vec(-.065,.048,-1).normalize());
+    flash('Фонарик в руке · F — свет');
+  }else{
+    torchDock.add(torch.body);torch.body.position.set(0,0,0);torch.body.quaternion.identity();
+  }
+  setTorchLight(torchHeld);
+}
 // Предустановки пульта T. Проценты отражённого света — множители базовых уровней.
 // Ambient: 100% = 0.15. Входная зона не зависит от этих настроек.
-const hallControl={angleDeg:66,power:180,color:'#342ae9',balance:52,wallBounce:17,floorBounce:10,ambient:0};
+const hallControl={angleDeg:66,power:180,color:'#ffffff',balance:52,wallBounce:17,floorBounce:10,ambient:0};
 const deskLampControl={power:L.deskLampPercent};
 const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
 function applyDeskLamp(){
@@ -630,16 +660,20 @@ function batch(root,skip){
   }
 }
 batch(scene,visual.excluded);
+const fixedShadows=[];
+scene.traverse(o=>{
+  if(o.isLight&&o.castShadow&&o!==torchBeam){o.shadow.autoUpdate=false;o.shadow.needsUpdate=true;fixedShadows.push(o.shadow)}
+});
 renderer.shadowMap.needsUpdate=true;
 // ────────────────── BLOCK 02 — INTERACTION ──────────────────
 const STATES=Object.freeze({
   ENTRY:'entry',DESK:'desk',MESH:'mesh-passage',AISLE:'corridor',
-  FLOOR:'prone-at-opening',CRAWL:'under-wall',HALL:'hall',SIT:'meditation-sitting',
+  CROUCH:'crouched-at-fence',SQUEEZE:'sideways-passage',HALL:'hall',SIT:'meditation-sitting',
   LIE:'meditation-lying'
 });
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
 let motion=null,active=false,started=false,dragMode=false,freeLook=false,dragId=null,modal='',
-  selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
+  selected=null,returnPoint=null,meshInto=true,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
 let entered=false,ready=false,entryAnimation=null;
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -654,14 +688,13 @@ function state(next,transitOnly=false){
   updateUI();
 }
 function audioState(v){
-  if(v===s.FLOOR)return originSide==='hall'?'hall':'threshold';if(v===s.CRAWL)return 'entering';
   if(v===s.HALL)return 'hall';if(v===s.SIT||v===s.LIE)return 'meditation';return 'silence'
 }
 function rect(x,z,w,d,angle=0){return {x,z,w,d,angle}}
 const entrySolids=[rect(B.x,B.z,B.w+.07,B.d+.06,B.angle),rect(D.x,D.z,D.w,D.d,D.angle),
   {...deskAt(0,chairZ),w:.46,d:.47,angle:D.angle}];
 const rackSolid=rect(S.x,S.z,1.03,1.03,.02);
-const curtainSolid=rect(R.holeX,(curtainZ+hallWall)/2,curtainWidth+.03,hallWall-curtainZ+.11);
+const curtainSolid=rect((curtainLeft+curtainRight)/2,(curtainZ+hallWall)/2,curtainRight-curtainLeft+.03,hallWall-curtainZ+.11);
 function rectDistance(p,r){
   const dx=p.x-r.x,dz=p.z-r.z,co=Math.cos(r.angle),si=Math.sin(r.angle);
   return Math.hypot(Math.max(0,Math.abs(dx*co-dz*si)-r.w/2),Math.max(0,Math.abs(dx*si+dz*co)-r.d/2))
@@ -715,7 +748,8 @@ function pathTo(from,goal,room){
 }
 const deskSeat=deskAt(0,chairZ),screenWorld=monitor.getWorldPosition(vec(0,0,0));
 const meshX=R.fenceOpeningX,meshFace={x:meshX,z:R.fenceZ+.36},meshAisle={x:meshX,z:aisleZ};
-const throat={x:R.holeX,z:aisleZ},hallLanding={x:R.holeX,z:curtainZ-.44};
+const meshEye=Math.min(.93,R.fenceOpeningHeight-.18);
+const throat={x:holeX,z:aisleZ},hallLanding={x:holeX,z:curtainZ-.44};
 const duration=(a,b)=>Math.max(.16,distance(a,b)/V.guideSpeed);
 function keyframe(p,seconds){return {...p,seconds}}
 function run(frames,next,transit=null,done=null){
@@ -738,36 +772,36 @@ function enterDesk(){
   run([...a.frames,keyframe(at,.75)],s.DESK,null,()=>{headCenter=at.yaw})
 }
 function exitDesk(){run([keyframe(eyeAt(returnPoint,V.stand,player.yaw,-.09),.78)],s.ENTRY)}
-function passMesh(into){
-  const y=Math.min(.93,R.fenceOpeningHeight-.18),sign=into?0:PI,
-    finish=into?eyeAt(meshAisle,V.stand,-1.38,-.10):eyeAt(meshFace,V.stand,PI,-.12);
-  if(into)lastAisleDir=1;
+function behindBin(){
+  const dx=player.x-B.x,dz=player.z-B.z,back=dx*Math.sin(B.angle)+dz*Math.cos(B.angle);
+  return distance(player,meshFace)<1.85&&(back<-B.d/2+.10||
+    player.x<meshX+.30&&player.z<B.z+.16);
+}
+function crouchAtMesh(into){
   const before=into?meshFace:meshAisle;
-  run([keyframe(eyeAt(before,y,sign,-.13),.44),keyframe(eyeAt({x:meshX,z:R.fenceZ},y,sign,-.12),.48),
-    keyframe(eyeAt(into?meshAisle:meshFace,y,sign,-.10),.46),keyframe(finish,.52)],into?s.AISLE:s.ENTRY,s.MESH)
+  const a=into?approach([before],'entry'):{frames:[keyframe(eyeAt(before),duration(player,before))]};
+  if(!a)return;
+  meshInto=into;
+  run([...a.frames,keyframe(eyeAt(before,meshEye,into?0:PI,-.10),.45)],s.CROUCH);
 }
-function lieAtOpening(side){
-  originSide=side==='hall'?'hall':'aisle';const fromHall=originSide==='hall',anchor=fromHall?hallLanding:throat;
-  let frames;
-  if(fromHall){const a=approach([anchor],'hall');if(!a)return;frames=a.frames}
-  else frames=[keyframe(eyeAt(anchor),duration(player,anchor))];
-  const y=Math.min(V.proneEye,R.holeHeight*.50);
-  run([...frames,keyframe(eyeAt(anchor,y,fromHall?PI:0,.012),.92)],s.FLOOR)
+function passMesh(){
+  const into=meshInto,yaw=into?0:PI,exit=into?meshAisle:meshFace;
+  if(into)lastAisleDir=1;
+  run([keyframe(eyeAt({x:meshX,z:R.fenceZ},meshEye,yaw,-.10),.48),
+    keyframe(eyeAt(exit,meshEye,yaw,-.10),.46),
+    keyframe(eyeAt(exit,V.stand,into?-1.38:PI,-.10),.52)],into?s.AISLE:s.ENTRY,s.MESH);
 }
-function standAtOpening(){
-  const hall=originSide==='hall',endPose=eyeAt(hall?hallLanding:throat,V.stand,hall?.4:1.37,-.10);
-  run([keyframe(endPose,.84)],hall?s.HALL:s.AISLE)
-}
-function underWall(){
-  const hall=originSide==='hall',y=Math.min(V.proneEye,R.holeHeight*.50),yaw=hall?PI:0;
-  const positions=hall?[curtainZ+.08,hallWall+.025,frontWall+.04,aisleZ]:
-    [frontWall+.04,hallWall+.025,curtainZ+.08,hallLanding.z];
-  const frames=[keyframe(eyeAt(hall?hallLanding:throat,y,yaw,.006),.24)];
-  let last=frames[0];
-  for(const z of positions){const p=eyeAt({x:R.holeX,z},y,yaw,.006);frames.push(keyframe(p,Math.max(.20,distance(last,p)/.54)));last=p}
-  frames.push(keyframe(eyeAt(hall?throat:hallLanding,V.stand,hall?1.40:.76,hall?-.09:-.10),.96));
+function squeeze(side){
+  const hall=side==='hall',before=hall?hallLanding:throat,after=hall?throat:hallLanding;
+  const a=hall?approach([before],'hall'):{frames:[keyframe(eyeAt(before),duration(player,before))]};
+  if(!a)return;
+  originSide=side;
   if(hall)lastAisleDir=-1;
-  run(frames,hall?s.AISLE:s.HALL,s.CRAWL)
+  // Лицом вдоль перегородки, левым или правым плечом вперёд.
+  const eye=R.fenceOpeningHeight-.21,sideYaw=PI/2;
+  run([...a.frames,keyframe(eyeAt(before,eye,sideYaw,-.06),.66),
+    keyframe(eyeAt(after,eye,sideYaw,-.06),distance(before,after)/.68),
+    keyframe(eyeAt(after,V.stand,hall?1.40:.76,-.10),.68)],hall?s.AISLE:s.HALL,s.SQUEEZE);
 }
 function localPlace(p,x,z){return localAt({x:p.x,z:p.z,angle:p.yaw},x,z)}
 function takePlace(p){
@@ -841,7 +875,7 @@ function move(dt){
 function eyeMotion(dt,travel,guided){
   let offset=0,side=0,restYaw=0,restPitch=0;
   if(!reduced.matches&&!guided){
-    if([s.DESK,s.SIT,s.LIE,s.FLOOR].includes(player.state)){
+    if([s.DESK,s.SIT,s.LIE,s.CROUCH].includes(player.state)){
       breathPhase=(breathPhase+dt*TAU/V.breathPeriod)%TAU;
       offset=V.breathHeight*Math.sin(breathPhase);
       if(player.state===s.SIT||player.state===s.LIE){
@@ -870,7 +904,7 @@ function look(dx,dy,factor){
   let yaw=aimYaw-dx*factor;
   if(bounded){const center=aimYaw+angleDiff(headCenter,aimYaw);yaw=center+clamp(angleDiff(yaw,center),-V.headYaw,V.headYaw);}
   aimYaw=yaw;
-  const min=player.state===s.LIE?.03:player.state===s.FLOOR?-.50:-1.33;
+  const min=player.state===s.LIE?.03:-1.33;
   aimPitch=clamp(aimPitch-dy*factor,min,player.state===s.LIE||player.state===s.SIT?1.565:1.40)
 }
 function facing(p){return distance(player,p)<.04?1:Math.cos(angleDiff(player.yaw,forwardYaw(player,p)))}
@@ -878,26 +912,31 @@ const ray=new T.Raycaster(),screenCenter=new T.Vector2(0,0);
 function action(label,fn){return {label,fn}}
 function chooseAction(){
   if(entryAnimation||motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
+  if(player.state===s.ENTRY||player.state===s.DESK){
+    ray.setFromCamera(screenCenter,cam);
+    if(cam.position.distanceToSquared(torchFocus)<1.47**2&&ray.ray.distanceSqToPoint(torchFocus)<.105**2)
+      return action(torchHeld?'Положить фонарик':'Взять фонарик',handleTorch);
+  }
   switch(player.state){
     case s.DESK:{
-      ray.setFromCamera(screenCenter,cam);
       return ray.intersectObject(monitor,false).length?action('Открыть сайт',openSite):action('Встать',exitDesk)}
     case s.AISLE:
-      if(distance(player,throat)<.79&&facing({x:R.holeX,z:frontWall})>.20)return action('Лечь',()=>lieAtOpening('aisle'));
-      if(distance(player,meshAisle)<.76&&facing({x:meshX,z:R.fenceZ})>.20)return action('Пролезть',()=>passMesh(false));
+      if(distance(player,throat)<.42||distance(player,throat)<.79&&facing({x:holeX,z:frontWall})>.20)return action('Протиснуться боком',()=>squeeze('aisle'));
+      if(distance(player,meshAisle)<.76&&facing({x:meshX,z:R.fenceZ})>.20)return action('Пригнуться',()=>crouchAtMesh(false));
       return null;
-    case s.FLOOR:{
-      const toward=originSide==='aisle'?0:PI;
-      return Math.cos(angleDiff(player.yaw,toward))>.42?action('Пролезть под стеной',underWall):action('Подняться',standAtOpening)}
+    case s.CROUCH:
+      if(facing({x:meshX,z:R.fenceZ})<-.45)
+        return action('Выпрямиться',()=>run([keyframe(eyeAt(player,V.stand),.45)],meshInto?s.ENTRY:s.AISLE));
+      return action('Пролезть',passMesh);
     case s.SIT:case s.LIE:return action('Встать',leavePlace);
     case s.ENTRY:{
       const d=distance(player,deskSeat);
       if(d<V.reach&&facing(deskSeat)>.20)return action('Сесть за стол',enterDesk);
-      if(distance(player,{x:meshX,z:R.fenceZ})<.82&&facing({x:meshX,z:R.fenceZ})>.20&&clearSegment(player,meshFace,'entry'))return action('Пролезть',()=>passMesh(true));
+      if(behindBin())return action('Пролезть через дырку — пригнуться',()=>crouchAtMesh(true));
       return null}
     case s.HALL:{
       const gate=distance(player,hallLanding);
-      if(gate<1.04&&facing({x:R.holeX,z:curtainZ})>.19)return action('Лечь',()=>lieAtOpening('hall'));
+      if(gate<1.04&&facing({x:holeX,z:curtainZ})>.19)return action('Протиснуться боком',()=>squeeze('hall'));
       let best=null,score=Infinity;
       for(const p of places){
         const center=localPlace(p,0,p.mid),d=rectDistance(player,rect(center.x,center.z,F.matWidth,p.len,p.yaw)),dot=facing(center);
@@ -989,7 +1028,7 @@ function closeTechPanel(){
   if(modal!=='tech')return;el('techPanel').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
 }
 function setHallControlFromUI(){
-  hallControl.angleDeg=Number(el('beamAngle').value)||82; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#fffcf2'; hallControl.balance=Number(el('beamBalance').value); el('beamBalanceValue').textContent=hallControl.balance+' / '+(100-hallControl.balance)+'%';
+  hallControl.angleDeg=Number(el('beamAngle').value)||82; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#ffffff'; hallControl.balance=Number(el('beamBalance').value); el('beamBalanceValue').textContent=hallControl.balance+' / '+(100-hallControl.balance)+'%';
   el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°'; el('powerValue').textContent=Math.round(hallControl.power)+'%'; applyHallSpot(); previousRoomMix=-1; dirty=true; renderer.shadowMap.needsUpdate=true;
 }
 
@@ -1048,6 +1087,7 @@ window.addEventListener('keydown',e=>{
     if(controlPanelAccess()){e.preventDefault();openTechPanel();return}
   }
   if(!active||modal)return;
+  if(e.code==='KeyF'&&torchHeld){e.preventDefault();if(!e.repeat)setTorchLight(!torchBeam.visible);return}
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
 });
@@ -1164,10 +1204,11 @@ function tickEntrance(dt){
 }
 // Утечка баса через лаз: отдельная от общего микса, непрерывная по координатам.
 function exteriorLeak(){
-  const outside=v=>[s.ENTRY,s.DESK,s.MESH,s.AISLE].includes(v);
+  const outside=v=>[s.ENTRY,s.DESK,s.CROUCH,s.MESH,s.AISLE].includes(v);
+  if(player.state===s.SQUEEZE)return .060*T.MathUtils.smoothstep(player.z,curtainZ-.05,frontWall+.10);
   let weight=outside(player.state)?1:0;
   if(motion){const q=clamp(motion.progressTime/motion.total,0,1);weight=lerp(Number(outside(motion.frames[0].state)),Number(outside(motion.next)),q);}
-  const d=Math.hypot(player.x-R.holeX,player.z-frontWall);
+  const d=Math.hypot(player.x-holeX,player.z-frontWall);
   const near=1-T.MathUtils.smoothstep(d,.35,4.65);
   const nearBin=rectDistance(player,entrySolids[0]);
   const binMute=player.z>R.fenceZ?T.MathUtils.smoothstep(nearBin,.30,.85):1;
@@ -1177,7 +1218,8 @@ let dirty=true;
 function resize(){
   dirty=true;
   const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
-  renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
+  renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
+  if(torchHeld)torch.body.position.x=Math.min(.12,.080*cam.aspect)
 }
 window.addEventListener('resize',resize);resize();syncCamera();state(s.ENTRY);
 let prevTime=0,priorLabel=null,lastView=[],deskMix=0,previousRoomMix=-1,previousLightMix=-1;
@@ -1185,8 +1227,8 @@ function updateLighting(dt){
   // Смена комнаты только при физическом проходе сквозь штору.
   // Обычная ходьба вдоль стены не изменяет свет или экспозицию зала.
   let roomMix=1;
-  if(player.state===s.CRAWL)roomMix=T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09);
-  else if([s.HALL,s.SIT,s.LIE].includes(player.state)||player.state===s.FLOOR&&originSide==='hall')roomMix=0;
+  if(player.state===s.SQUEEZE)roomMix=T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09);
+  else if([s.HALL,s.SIT,s.LIE].includes(player.state))roomMix=0;
   // Отдельно сохраняем эффект адаптации зрения за столом, начиная с самой посадки.
   const targetDesk=motion?(motion.next===s.DESK&&motion.index===motion.frames.length-1?1:0):(player.state===s.DESK?1:0);
   deskMix=lerp(deskMix,targetDesk,blend(dt,L.deskFadeTime));
@@ -1245,7 +1287,7 @@ function draw(time){
     current=chooseAction();const label=current?.label??null;
     if(label!==priorLabel||el('action').hidden===actionVisible()||el('pause').hidden===pauseVisible()||el('audioControls').hidden===meditationControlsVisible()){priorLabel=label;updateUI()}
   }
-  const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
+  const blind=player.state===s.SQUEEZE?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(entryAnimation?1-T.MathUtils.smoothstep(entryAnimation.elapsed,.05,.53):blind);
   if(entered)AUDIO.setLeak(exteriorLeak());
   if(!document.hidden&&!modal){
@@ -1265,6 +1307,10 @@ function draw(time){
   }
   const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
   const moving=view.some((v,i)=>Math.abs(v-(lastView[i]??Infinity))>1e-7);
+  // Дверь, пульт или смена качества обновляют освещение всей сцены.
+  // При повороте фонарика обновляется только его небольшая карта теней.
+  if(renderer.shadowMap.needsUpdate){for(const shadow of fixedShadows)shadow.needsUpdate=true}
+  else if(torchBeam.visible&&(moving||clothChanged))renderer.shadowMap.needsUpdate=true;
   if(!document.hidden&&modal!=='site'&&(crtChanged||ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||moving)){
     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false;
     observeQuality(time,moving||clothChanged||lightingChanged);
