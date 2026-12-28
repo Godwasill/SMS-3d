@@ -211,6 +211,29 @@
     }
     return buf;
   }
+  // Foley имеет собственную короткую комнатную акустику, без длинного
+  // музыкального chamber. Тихие ранние отражения и быстро гаснущий хвост.
+  const FOLEY_ROOMS={
+    entry:{seconds:.32,rt60:.28,wet:.13,taps:[8,15,24,36,51]},
+    corridor:{seconds:.22,rt60:.19,wet:.10,taps:[4,9,15,24,38]},
+    hall:{seconds:.48,rt60:.43,wet:.17,taps:[15,28,42,61,84]}
+  };
+  function foleyImpulse(ac,room){
+    const c=FOLEY_ROOMS[room],sr=ac.sampleRate,len=Math.ceil(sr*c.seconds),b=ac.createBuffer(2,len,sr);
+    for(let ch=0;ch<2;ch++){
+      const a=b.getChannelData(ch),r=prng(hash(0x4f6c6579,ch+Math.round(c.seconds*1000)));
+      let low=0;const start=c.taps[1]/1000,tailAmp=.22/Math.sqrt(sr*.035);
+      for(let i=Math.floor(start*sr);i<len;i++){
+        const t=i/sr-start,n=r()*2-1;low=.68*low+.32*n;
+        a[i]=tailAmp*(.38*n+.62*low)*Math.exp(-6.908*t/c.rt60)*Math.min(1,t*125)*Math.min(1,(len-i)/(sr*.025));
+      }
+      c.taps.forEach((ms,j)=>{
+        const i=Math.round((ms+ch*(1.1+j*.32))*sr/1000);
+        if(i<len)a[i]+=[.48,-.30,.22,-.13,.08][j]*(ch&&j%2?.86:1);
+      })
+    }
+    return b
+  }
   function makeGraph(ctx,output=ctx.destination,initialMode=fmMode){
     const mixBus=gain(ctx),fxIns=[],wet=[],feedbackNodes=[];
     for(const name of ['chamber','spring']){
@@ -285,17 +308,18 @@
     mixBus.connect(hp).connect(comp).connect(form).connect(perception).connect(level).connect(makeup).connect(limiter).connect(ceiling).connect(master).connect(outputGate).connect(output);
     // Foley не зависит от фильтра/уровня музыкальных залов, но проходит
     // через общий лимитер и пользовательскую громкость. Создаётся по требованию.
-    let foleyBus=null;
-    const getFoleyBus=()=>{
-      if(foleyBus)return foleyBus;
-      foleyBus=gain(ctx);const reverb=ctx.createConvolver(),wet=gain(ctx,.49);
-      reverb.buffer=impulse(ctx,'chamber',1.5);reverb.normalize=true;
-      foleyBus.connect(limiter);foleyBus.connect(reverb).connect(wet).connect(limiter);
-      return foleyBus
+    const foleyBuses=new Map();
+    const getFoleyBus=(room='entry')=>{
+      if(!Object.hasOwn(FOLEY_ROOMS,room))room='entry';
+      if(foleyBuses.has(room))return foleyBuses.get(room).bus;
+      const bus=gain(ctx),reverb=ctx.createConvolver(),wet=gain(ctx,FOLEY_ROOMS[room].wet);
+      reverb.normalize=false;reverb.buffer=foleyImpulse(ctx,room);
+      bus.connect(limiter);bus.connect(reverb).connect(wet).connect(limiter);
+      foleyBuses.set(room,{bus,reverb,wet});return bus
     };
     const graph={families,fm,leak,leakFade,getFoleyBus,sampleRate:ctx.sampleRate,form,perception,level,master,analyzer,wet,outputGate,
       fmSendMode:null,lastSeqRevision:-1,primeSends:[.20,.07,.08,.10],
-      dispose(){foleyBus?.disconnect();outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();fm.evoGate.disconnect();leak.disconnect();leakFade.disconnect();}};
+      dispose(){for(const f of foleyBuses.values())for(const n of Object.values(f))n.disconnect();foleyBuses.clear();outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();fm.evoGate.disconnect();leak.disconnect();leakFade.disconnect();}};
     applyFMFilter(graph,fmFilter,ctx.currentTime,true);return graph;
   }
   function panner(ctx,where){const p=ctx.createStereoPanner();p.pan.value=where;return p}
@@ -526,48 +550,76 @@
     foleyNoise.set(ac,b);return b
   }
   function foleyGesture(ac,bus,name,t){
+    const range=(a,b)=>mix(a,b,Math.random());
+    const eventLevel=({door:.26,enter:.33,doorClose:.38,chairSit:.27,chairRise:.25,
+      matSit:.23,matRise:.22,torchPick:.31,torchDrop:.56,torchDropMetal:.62,
+      torchDropWood:.67,torchDropSoft:.32,mesh:.26,squeeze:.25})[name]??.25;
     const noise=(offset,duration,level,low,high,attack=.025)=>{
-      const at=t+offset,src=ac.createBufferSource(),hp=filt(ac,'highpass',low,.65),
-        lp=filt(ac,'lowpass',Math.min(high,ac.sampleRate*.45),.7),a=gain(ac,0);
-      src.buffer=noiseBuffer(ac);src.playbackRate.value=.88+Math.random()*.24;
+      duration*=range(.83,1.19);
+      const at=t+Math.max(0,offset+(offset?range(-.014,.016):0)),src=ac.createBufferSource(),
+        hp=filt(ac,'highpass',low*range(.80,1.22),range(.55,.85)),
+        lp=filt(ac,'lowpass',Math.min(high*range(.80,1.20),ac.sampleRate*.45),range(.55,.80)),a=gain(ac,0);
+      src.buffer=noiseBuffer(ac);src.playbackRate.value=range(.78,1.24);
       src.connect(hp).connect(lp).connect(a).connect(bus);
-      const rise=Math.min(attack,duration*.42);
-      envelope(a.gain,at,rise,duration*.12,Math.max(.008,duration-rise-duration*.12),level);
-      src.start(at,Math.random()*.55);src.stop(at+duration+.012);
+      const rise=Math.min(attack*range(.74,1.28),duration*.42),hold=duration*range(.045,.15);
+      envelope(a.gain,at,rise,hold,Math.max(.008,duration-rise-hold),level*eventLevel*range(.80,1.14));
+      src.start(at,range(0,.55));src.stop(at+duration+.012);
       src.onended=()=>[src,hp,lp,a].forEach(n=>n.disconnect())
     };
     const resonance=(offset,hz,fall,level,glide=1)=>{
       const at=t+offset,o=ac.createOscillator(),a=gain(ac,0);
-      o.frequency.setValueAtTime(hz*(.95+Math.random()*.1),at);
+      fall*=range(.82,1.15);hz*=range(.85,1.14);
+      o.frequency.setValueAtTime(hz,at);
       if(glide!==1)o.frequency.exponentialRampToValueAtTime(hz*glide,at+fall);
-      a.gain.setValueAtTime(0,at);a.gain.linearRampToValueAtTime(level,at+.003);
+      a.gain.setValueAtTime(0,at);a.gain.linearRampToValueAtTime(level*eventLevel*range(.83,1.12),at+.003);
       a.gain.exponentialRampToValueAtTime(.00001,at+fall);
       o.connect(a).connect(bus);o.start(at);o.stop(at+fall+.005);
       o.onended=()=>{o.disconnect();a.disconnect()}
     };
-    const cloth=(at,level=1)=>{noise(at,.23,.14*level,290,3700,.048);noise(at+.105,.29,.10*level,510,5400,.05)};
-    const thud=(at,level=1)=>{noise(at,.12,.20*level,70,670,.005);resonance(at,75,.095,.085*level,.68)};
-    const metal=(at,level=1)=>{noise(at,.064,.20*level,700,7200,.003);
-      resonance(at,1430,.095,.044*level);resonance(at+.008,2360,.062,.027*level);};
-    const creak=(at,level=1)=>{noise(at,.31,.12*level,170,1050,.055);
-      resonance(at+.045,235,.17,.026*level,.76);noise(at+.16,.18,.09*level,300,1700,.055);};
+    // Неровные короткие движения ткани; спектр, длина, число мазков
+    // и ритм каждый раз другие, профиль зависит от действия.
+    const cloth=(at,level=1,kind='dry')=>{
+      const profiles={dry:[330,4200,.065,.19],grip:[650,6500,.035,.11],
+        rough:[510,3700,.055,.17],slide:[180,2100,.095,.24]};
+      const [low,high,min,max]=profiles[kind],count=2+Math.floor(Math.random()*3);
+      let offset=at;
+      for(let i=0;i<count;i++){
+        const len=range(min,max);
+        noise(offset,len,level*range(.085,.155),low,high,range(.013,.045));
+        offset+=len*range(.48,.92)
+      }
+    };
+    const thud=(at,level=1)=>{noise(at,.10,.20*level,65,750,.004);resonance(at,78,.09,.085*level,.65)};
+    const metal=(at,level=1,bright=1)=>{
+      noise(at,.052,.22*level,650,6600*bright,.002);
+      resonance(at,range(1120,1570)*bright,.084,.048*level);
+      resonance(at+.006,range(2050,2850)*bright,.055,.029*level);
+    };
+    const creak=(at,level=1)=>{
+      noise(at,.19,.14*level,170,1050,.044);
+      resonance(at+.038,range(185,265),.16,.023*level,range(.69,.88));
+      noise(at+range(.09,.16),.14,.09*level,300,1550,.037)
+    };
     switch(name){
-      case 'door':creak(0,.56);noise(.12,.34,.09,400,2100,.045);break;
-      case 'enter':thud(0,.52);noise(.025,.19,.13,480,2900,.018);thud(.39,.47);noise(.42,.20,.11,380,2500,.022);break;
-      case 'doorClose':thud(0,.42);metal(.032,.23);break;
-      case 'chairSit':cloth(0,.8);creak(.17,.77);thud(.29,.38);break;
-      case 'chairRise':creak(0,.63);cloth(.08,.83);noise(.31,.18,.085,250,1350,.032);break;
-      case 'matSit':cloth(0,.72);thud(.26,.24);break;
-      case 'matRise':cloth(0,.72);noise(.22,.20,.067,190,2600,.05);break;
-      case 'torchPick':noise(0,.15,.10,440,3900,.018);metal(.045,.34);cloth(.06,.30);break;
-      case 'torchDrop':thud(0,.41);metal(0,.74);metal(.074,.25);noise(.045,.13,.08,260,2300,.01);break;
-      case 'mesh':cloth(0,.84);metal(.13,.21);noise(.18,.40,.115,570,4250,.065);metal(.47,.14);break;
-      case 'squeeze':cloth(0,1);noise(.16,.48,.11,220,2500,.075);cloth(.32,.53);break;
+      case 'door':creak(0,.56);noise(.12,.27,.09,400,2100,.045);break;
+      case 'enter':thud(0,.50);noise(.025,.15,.11,480,2900,.018);thud(range(.32,.44),.42);noise(.42,.15,.10,380,2500,.022);break;
+      case 'doorClose':thud(0,.42);metal(.032,.23,.83);break;
+      case 'chairSit':cloth(0,.70,'dry');creak(.15,.68);thud(.32,.31);break;
+      case 'chairRise':creak(0,.58);cloth(.065,.74,'rough');noise(.28,.14,.068,250,1350,.032);break;
+      case 'matSit':cloth(0,.68,'slide');thud(.26,.19);break;
+      case 'matRise':cloth(0,.65,'dry');noise(.22,.16,.055,190,2600,.05);break;
+      case 'torchPick':cloth(0,.48,'grip');noise(0,.10,.082,420,3900,.016);metal(.036,.18,.88);break;
+      case 'torchDrop':thud(0,.68);metal(0,1);metal(range(.055,.095),.32);noise(.042,.12,.078,260,2700,.006);break;
+      case 'torchDropMetal':thud(0,.34);metal(0,.92,1.1);metal(range(.045,.085),.28,1.04);resonance(.008,410,.13,.038);break;
+      case 'torchDropWood':thud(0,.73);metal(.003,.42,.68);noise(.018,.085,.10,270,1950,.008);break;
+      case 'torchDropSoft':thud(0,.46);cloth(.01,.42,'grip');break;
+      case 'mesh':cloth(0,.76,'rough');metal(.13,.20,1.14);noise(.18,.23,.071,690,3900,.047);metal(.43,.11);break;
+      case 'squeeze':cloth(0,.86,'slide');noise(.14,.26,.069,220,2350,.071);cloth(.30,.47,'rough');break;
     }
   }
-  function foley(name){
+  function foley(name,room='entry'){
     if(!ctx||!graph)return;
-    const emit=()=>{if(ctx?.state==='running'&&graph)foleyGesture(ctx,graph.getFoleyBus(),name,clock()+.012)};
+    const emit=()=>{if(ctx?.state==='running'&&graph)foleyGesture(ctx,graph.getFoleyBus(room),name,clock()+.012)};
     if(ctx.state==='running')emit();else{
       const at=performance.now();activate().then(()=>{if(performance.now()-at<700)emit()}).catch(()=>{})
     }
