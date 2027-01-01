@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v16.9 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v17.0 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -89,7 +89,64 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #fmCopyState{min-height:12px;font-size:11px;color:#b3b7af}
 #techPanel .techHint{margin-top:10px;font-size:11px;line-height:1.35;color:#b3b7af}
 
+/* Управление внутри окна выставки, в том числе во встроенном просмотре. */
+#touchPads,#torchTools,#closeSite,#turnHint{display:none}
+.touch #turnHint{display:block;margin-top:10px;text-wrap:balance}
+.touch #bootAdvice{text-wrap:balance}
+.touch #boot{overflow:auto;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+.touch #enterExhibition{min-height:46px;padding-inline:24px}
+.touch #enterExhibition kbd,.touch #action kbd,.touch #pause{display:none}
+.touch #scene,.touch #ui,.touch button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch #ui{--pad:clamp(108px,min(35vw,24vh),162px);--padBottom:calc(clamp(22px,5vh,48px) + env(safe-area-inset-bottom));
+  --side:clamp(18px,6vw,50px);--top:calc(env(safe-area-inset-top) + 14px);
+  --left:calc(var(--side) + env(safe-area-inset-left));--right:calc(var(--side) + env(safe-area-inset-right));
+  transition:opacity .25s}
+.touch #ui.idle{opacity:0}
+.touch #ui.idle *{pointer-events:none!important}
+.touch #ui button,.touch #touchPads>div,.touch #closeSite{pointer-events:auto;touch-action:none}
+.touch #touchPads{display:block;color:#fff}
+.touch #touchPads>div{position:absolute;bottom:var(--padBottom);width:var(--pad);height:var(--pad)}
+.touch #walkPad{left:var(--left);display:grid;grid:repeat(3,1fr)/repeat(3,1fr);place-items:center}
+#walkPad svg{height:78%;width:78%;stroke-width:1.35;opacity:.88;pointer-events:none;filter:drop-shadow(0 1px 2px #0009)}
+#walkPad svg:nth-child(1){grid-area:1/2}
+#walkPad svg:nth-child(2){grid-area:2/1;transform:rotate(-90deg)}
+#walkPad svg:nth-child(3){grid-area:3/2;transform:rotate(180deg)}
+#walkPad svg:nth-child(4){grid-area:2/3;transform:rotate(90deg)}
+#walkPad svg.pressed{opacity:1;stroke-width:2.4}
+#lookPad{right:var(--right);border:1.5px solid #fffe;border-radius:50%;box-shadow:0 1px 4px #0003,inset 0 1px 4px #0003;display:grid;place-items:center}
+#lookDot{display:block;width:18%;height:18%;background:white;border-radius:50%;pointer-events:none;box-shadow:0 1px 5px #0005;transition:transform .14s ease-out}
+#lookPad.dragging #lookDot{transition:none}
+.touch #center{bottom:calc(var(--padBottom) + var(--pad) + 22px)}
+.touch #note{bottom:calc(var(--padBottom) + var(--pad) + 74px);width:max-content}
+.touch #action{height:44px;min-width:100px;padding:0 18px;font-size:14px}
+.touch #leftControls{top:var(--top);left:var(--left);width:min(39vw,170px)}
+.touch #audioControls{top:0}
+.touch .volumeWrap,.touch #audioVolume{height:44px}
+.touch #torchTools{display:flex;gap:10px;position:absolute;right:var(--right);top:var(--top)}
+.touch #torchTools button,.touch #closeSite{display:grid;place-items:center;color:white;background:#0003;border:1px solid #fffd;border-radius:50%;width:44px;height:44px;padding:0}
+.touch #torchTools button[aria-pressed=true]{background:white;color:#151515}
+.touch #torchTools svg{width:23px;height:23px}
+.touch #closeSite{position:absolute;z-index:3;right:8px;top:8px;background:#111d}
+.touch #siteExternal{height:36px;margin-top:6px;font-size:12px}
+.touch #site>.dialog{max-height:calc(100dvh - 60px - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+.touch #site{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.touch #frameWrap iframe{filter:none}
+@media(orientation:landscape){
+  .touch #ui{--pad:clamp(96px,min(24vw,38vh),162px);--side:clamp(18px,5vw,56px);--padBottom:calc((100% - var(--pad)) * .40)}
+  .touch #center{bottom:calc(16px + env(safe-area-inset-bottom))}
+  .touch #note{bottom:calc(68px + env(safe-area-inset-bottom))}
+  .touch #turnHint{display:none}
+}
+@media(max-height:350px) and (orientation:landscape){
+  .touch #ui{--top:6px;--padBottom:calc((100% - var(--pad)) * .35);--pad:min(31vh,22vw)}
+  .touch #bootInner{gap:10px}
+}
+@media(prefers-reduced-motion:reduce){.touch #ui,#lookDot{transition:none}}
 </style>
+<script>
+  if(matchMedia('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&matchMedia('(hover:none)').matches))
+    document.documentElement.classList.add('touch');
+</script>
 </head>
 <body>
 <main aria-label="Виртуальная выставка Общества сакральной машины">
@@ -109,6 +166,19 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <div id="veil"></div>
 <div id="ui" hidden>
   <div id="leftControls"><button id="pause" title="Esc — освободить мышь; клик по сцене — продолжить">Курсор — esc</button><div id="audioControls" hidden></div></div>
+  <div id="touchPads">
+    <div id="walkPad" role="group" aria-label="Движение">
+      <svg viewBox="0 0 32 32" aria-label="Вперёд"><path d="M16 29V3M5 14 16 3 27 14"/></svg>
+      <svg viewBox="0 0 32 32" aria-label="Влево"><path d="M16 29V3M5 14 16 3 27 14"/></svg>
+      <svg viewBox="0 0 32 32" aria-label="Назад"><path d="M16 29V3M5 14 16 3 27 14"/></svg>
+      <svg viewBox="0 0 32 32" aria-label="Вправо"><path d="M16 29V3M5 14 16 3 27 14"/></svg>
+    </div>
+    <div id="lookPad" role="group" aria-label="Обзор"><span id="lookDot"></span></div>
+  </div>
+  <div id="torchTools" hidden>
+    <button id="torchSwitch" aria-label="Включить фонарик" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8l-2 5v8h-4v-8zM10 13h4M12 2v3M5 3l2 2M19 3l-2 2"/></svg></button>
+    <button id="torchPut" aria-label="Положить фонарик"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-6-6 6 6 6-6M4 20h16"/></svg></button>
+  </div>
   <div id="center">
 
     <button id="action" class="pill" hidden><kbd>E</kbd><span></span></button>
@@ -116,7 +186,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <span id="note" role="status" hidden></span>
 </div>
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
-  <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div><a id="siteExternal" target="_blank" rel="noopener noreferrer">Открыть во вкладке</a>
+  <div class="dialog" tabindex="-1"><button id="closeSite" aria-label="Закрыть сайт"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg></button><div id="frameWrap"></div></div><a id="siteExternal" target="_blank" rel="noopener noreferrer">Открыть во вкладке</a>
 </div>
 
 <div id="techPanel" role="dialog" aria-modal="true" aria-label="Сервисная панель" hidden>
@@ -147,7 +217,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 <div id="boot"><div id="bootInner">
   <div id="bootLoading"><div id="bootStatus" role="status">Загрузка...</div><div id="bootProgress" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bootFill"></div></div></div>
-  <p id="bootAdvice">Рекомендую обеспечить себе темноту и хороший звук для наилучшего опыта погружения в медитацию</p>
+  <p id="bootAdvice">Рекомендую обеспечить себе темноту и хороший звук для наилучшего опыта погружения в медитацию.<span id="turnHint">Для более глубокого погружения можно повернуть телефон горизонтально.</span></p>
   <button id="enterExhibition" type="button" hidden>Войти <kbd>E</kbd></button>
 </div></div>
 
@@ -238,9 +308,12 @@ const bootShownAt=performance.now();
 const T = await import(ASSETS.three);
 // ────────────────── BLOCK 01 — SCENE ──────────────────
 const C=CONFIG, R=C.room, F=C.fittings, P=C.palette, V=C.camera, L=C.light, PI=Math.PI, TAU=2*PI;
-const canvas=el('scene'), renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-let qualityTier=L.quality.initial;
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.quality.dpr[qualityTier],L.pixelRatio));
+const canvas=el('scene'),embedded=window.self!==window.top;
+let touchMode=document.documentElement.classList.contains('touch');
+const limited=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4;
+const renderer=new T.WebGLRenderer({canvas,antialias:!limited,alpha:false,powerPreference:'high-performance'});
+let qualityTier=limited?0:touchMode||embedded?1:L.quality.initial;
+const qualityCeiling=limited?1:L.quality.dpr.length-1;
 renderer.outputColorSpace=T.SRGBColorSpace;
 renderer.toneMapping=T.ACESFilmicToneMapping;
 renderer.shadowMap.enabled=true;
@@ -632,6 +705,7 @@ function torchHit(from,to,radius=0,support=-Infinity,solids=torchSolids){
 const handAxis=vec(-.065,.048,-1).normalize(),handRotation=new T.Quaternion().setFromUnitVectors(up,handAxis);
 const handBase=vec(0,0,0),handTip=vec(0,0,0),handNominal=vec(0,0,0),handDirection=vec(0,0,0);
 const handWorld=vec(0,0,0),handWorldRotation=new T.Quaternion(),handPoseRotation=handRotation.clone();
+const handNearby=[];
 let handRetract=0,handDip=0,torchTransfer=null;
 function nominalHand(out){
   return out.set(Math.min(.12,.080*cam.aspect),-.092,-.20)
@@ -673,7 +747,8 @@ function updateTorch(dt=0){
   if(torchHeld){
     const tucked=motion&&[s.MESH,s.SQUEEZE].includes(player.state);
     const preferred=tucked?.44:0;
-    const nearby=torchSolids.filter(c=>c.world.distanceToPoint(cam.position)<.66);
+    const nearby=handNearby;nearby.length=0;
+    for(const c of torchSolids)if(c.world.distanceToPoint(cam.position)<.66)nearby.push(c);
     // Запас до касания даёт время на плавную реакцию даже при беге.
     const wanted=safeHandPose(preferred,torchRadius+.060,nearby)
       ??safeHandPose(preferred,torchRadius,nearby)??{amount:.46,dip:0};
@@ -734,7 +809,7 @@ function handleTorch(){
   torchTransfer={pick:true,elapsed:0,duration:.48,arc:.09,
     from:torch.body.position.clone(),startRotation:torch.body.quaternion.clone()};
   setTorchPlaced(false);AUDIO.foley('torchPick');
-  flash('Фонарик в руке · F — свет · X — положить');
+  if(!touchMode)flash('Фонарик в руке · F — свет · X — положить');
 }
 function supportHeight(x,z){
   if(Math.abs(x)>half-.025||Math.abs(z)>end-.025)return null;
@@ -867,6 +942,9 @@ let motion=null,active=false,started=false,dragMode=false,freeLook=false,dragId=
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
 let entered=false,ready=false,entryAnimation=null;
+const touch={walk:null,look:null,side:0,along:0,fast:false,x:0,y:0,last:0};
+const walkPad=el('walkPad'),lookPad=el('lookPad'),lookDot=el('lookDot'),ui=el('ui');
+const fingers=new Set();
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
@@ -874,6 +952,7 @@ function eyeAt(p,y=V.stand,yaw=player.yaw,pitch=player.pitch){return {x:p.x,y,z:
 function aim(p,target){return {...p,yaw:forwardYaw(p,target),pitch:Math.atan2(target.y-p.y,Math.max(.0001,distance(p,target)))}}
 function state(next,transitOnly=false){
   player.state=next;
+  if(touchMode&&!transitOnly)wakeTouch();
   if([s.DESK,s.SIT,s.LIE].includes(next))lastMouseMove=performance.now();
   if(!transitOnly)AUDIO.setState(audioState(next),{visitor:next,place:selected?.index??null,side:originSide});
   updateUI();
@@ -1025,7 +1104,7 @@ function tickMotion(dt){
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
 let aimYaw=player.yaw,aimPitch=player.pitch,vx=0,vz=0,stepPhase=0,breathPhase=0,eyeOffset=0,sideOffset=0,restYawOffset=0,restPitchOffset=0;
 const blend=(dt,t)=>-Math.expm1(-dt/t);
-function resetInput(){keys.clear();vx=0;vz=0;aimYaw=player.yaw;aimPitch=player.pitch}
+function resetInput(){if(touch.walk||touch.look)releasePads();keys.clear();vx=0;vz=0;aimYaw=player.yaw;aimPitch=player.pitch}
 function settleLook(dt){
   const mix=reduced.matches?1:blend(dt,V.turnTime);
   player.yaw=lerp(player.yaw,aimYaw,mix);player.pitch=lerp(player.pitch,aimPitch,mix);
@@ -1033,17 +1112,18 @@ function settleLook(dt){
   if(Math.abs(aimPitch-player.pitch)<.00001)player.pitch=aimPitch
 }
 function move(dt){
-  const side=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
-    along=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'));
+  const side=touch.walk?touch.side:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),
+    along=touch.walk?touch.along:Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown')),
+    fast=touch.fast||keys.has('KeyQ');
   const sn=Math.sin(player.yaw),co=Math.cos(player.yaw);
   let tx=0,tz=0;
   const aisle=player.state===s.AISLE;
   if(aisle){
     const front=Math.abs(sn)>.25?-Math.sign(sn):lastAisleDir,right=co<-.20?-1:1;
-    tx=Math.sign(side*right+along*front)*(keys.has('KeyQ')?V.sideSpeed*(V.fastSpeed/V.walkSpeed):V.sideSpeed)
+    tx=Math.sign(side*right+along*front)*(fast?V.sideSpeed*(V.fastSpeed/V.walkSpeed):V.sideSpeed)
   }else{
     if(player.state!==s.ENTRY&&player.state!==s.HALL)return;
-    const speed=(keys.has('KeyQ')?V.fastSpeed:V.walkSpeed)/Math.max(1,Math.hypot(side,along));
+    const speed=(fast?V.fastSpeed:V.walkSpeed)/Math.max(1,Math.hypot(side,along));
     tx=(side*co-along*sn)*speed;tz=(-side*sn-along*co)*speed
   }
   const mix=blend(dt,side||along?V.startTime:V.stopTime);
@@ -1140,16 +1220,22 @@ function flash(message,ms=2800){if(meditationView())return;el('note').textConten
 // Скрывается только подсказка, а не само действие на E.
 function meditationView(){return [s.SIT,s.LIE].includes(player.state)||(motion&&[s.SIT,s.LIE].includes(motion.next));}
 function meditationControlsVisible(now=performance.now()){
+  if(touchMode)return !modal&&!motion&&[s.SIT,s.LIE].includes(player.state);
   return !modal&&!motion&&[s.SIT,s.LIE].includes(player.state)&&(volumeDragging||now-lastMouseMove<V.standHintIdle*1000);
 }
 function actionVisible(now=performance.now()){
   if(!current||modal)return false;
   if(meditationView())return meditationControlsVisible(now);
   if(!active)return false;
-  return current.label!=='Встать'||now-lastMouseMove<V.standHintIdle*1000;
+  return touchMode||current.label!=='Встать'||now-lastMouseMove<V.standHintIdle*1000;
 }
-function pauseVisible(){return !modal&&(!meditationView()||meditationControlsVisible())}
+function pauseVisible(){return !touchMode&&!modal&&(!meditationView()||meditationControlsVisible())}
 function updateUI(){
+  if(touchMode){
+    el('touchPads').hidden=!!(modal||motion||entryAnimation);
+    walkPad.hidden=![s.ENTRY,s.AISLE,s.HALL].includes(player.state);
+    el('torchTools').hidden=!torchHeld||!!(modal||motion||torchTransfer);
+  }
   el('pause').hidden=!pauseVisible();
   el('audioControls').hidden=!meditationControlsVisible();
   if(meditationView())el('note').hidden=true;
@@ -1220,12 +1306,13 @@ function setHallControlFromUI(){
 }
 
 function pause(){
-  resetInput();dragId=null;active=false;dragMode=false;freeLook=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
+  fingers.clear();resetInput();dragId=null;active=false;dragMode=false;freeLook=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
 }
 function stopControl(){
   pause();if(document.pointerLockElement===canvas)document.exitPointerLock()
 }
 function fallback(){
+  if(touchMode)return;
   if(modal||document.hidden||!document.hasFocus())return;
   if(freeLook){active=true;dragMode=false;updateUI();return}
   active=true;started=true;dragMode=true;lastMouseMove=performance.now();canvas.focus({preventScroll:true});updateUI();flash('Для обзора перетаскивай сцену мышью')
@@ -1233,10 +1320,12 @@ function fallback(){
 function engage(){
   if(!entered||modal||(active&&!freeLook))return;
   AUDIO.activate();canvas.focus({preventScroll:true});
+  if(touchMode){active=started=true;dragMode=freeLook=false;wakeTouch();updateUI();return}
   if(!canvas.requestPointerLock){fallback();return}
   try{const p=canvas.requestPointerLock();if(p?.catch)p.catch(fallback)}catch{fallback()}
 }
 document.addEventListener('pointerlockchange',()=>{
+  if(touchMode)return;
   resetInput();
   if(document.pointerLockElement===canvas){
     if(modal){stopControl();return}
@@ -1254,6 +1343,7 @@ function endDrag(){dragId=null}
 canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
 canvas.addEventListener('lostpointercapture',endDrag);
 document.addEventListener('mousemove',e=>{
+  if(touchMode)return;
   if(e.movementX||e.movementY||document.pointerLockElement!==canvas)lastMouseMove=performance.now();
   if(document.pointerLockElement===canvas||freeLook||dragMode&&dragId!==null){
     look(e.movementX,e.movementY,dragMode?V.dragSpeed:V.mouseSpeed)
@@ -1262,6 +1352,96 @@ document.addEventListener('mousemove',e=>{
 el('audioControls').addEventListener('pointerdown',()=>{volumeDragging=true;lastMouseMove=performance.now()});
 for(const event of ['pointerup','pointercancel'])window.addEventListener(event,()=>{if(volumeDragging){volumeDragging=false;lastMouseMove=performance.now()}});
 el('audioControls').addEventListener('input',()=>{lastMouseMove=performance.now()});
+// Оба пальца имеют независимый захват. Клавиатура и экран используют
+// одни и те же move(), look(), invoke(), без второго цикла анимации.
+function wakeTouch(){
+  touch.last=performance.now();ui.classList.remove('idle')
+}
+function endPad(which){
+  const pad=which==='walk'?walkPad:lookPad,held=touch[which];
+  touch[which]=null;
+  if(which==='walk'){
+    touch.side=touch.along=0;touch.fast=false;
+    for(const arrow of walkPad.children)arrow.classList.remove('pressed')
+  }else{
+    touch.x=touch.y=0;lookPad.classList.remove('dragging');lookDot.style.transform=''
+  }
+  if(held&&pad.hasPointerCapture(held.id))pad.releasePointerCapture(held.id)
+}
+function releasePads(){
+  if(touch.walk)endPad('walk');
+  if(touch.look)endPad('look')
+}
+function readPad(which,e){
+  const p=touch[which];if(!p||p.id!==e.pointerId)return;
+  const x=(e.clientX-p.cx)/p.radius,y=(e.clientY-p.cy)/p.radius,d=Math.hypot(x,y);
+  if(which==='walk'){
+    // Восемь направлений, включая диагонали. Выход пальца за край включает бег.
+    const side=d>.19&&Math.abs(x)>.41*d?Math.sign(x):0;
+    const along=d>.19&&Math.abs(y)>.41*d?-Math.sign(y):0;
+    touch.fast=d>(touch.fast?1.10:1.24);
+    if(touch.side===side&&touch.along===along)return;
+    touch.side=side;touch.along=along;
+    [along>0,side<0,along<0,side>0].forEach((on,i)=>walkPad.children[i].classList.toggle('pressed',on))
+  }else{
+    const edge=.80,scale=Math.min(1,edge/(d||1));
+    lookDot.style.transform='translate('+x*scale*p.radius+'px,'+y*scale*p.radius+'px)';
+    const speed=(clamp((d-.085)/(edge-.085),0,1)**1.6)/(d||1);
+    touch.x=x*speed;touch.y=y*speed
+  }
+}
+for(const [which,pad] of [['walk',walkPad],['look',lookPad]]){
+  pad.addEventListener('pointerdown',e=>{
+    if(!touchMode||!active||modal||motion||entryAnimation||touch[which]||e.button!==0)return;
+    e.preventDefault();const r=pad.getBoundingClientRect();
+    touch[which]={id:e.pointerId,cx:r.left+r.width/2,cy:r.top+r.height/2,radius:r.width/2};
+    pad.setPointerCapture(e.pointerId);
+    if(which==='look')pad.classList.add('dragging');
+    readPad(which,e)
+  });
+  pad.addEventListener('pointermove',e=>readPad(which,e));
+  pad.addEventListener('lostpointercapture',e=>{
+    if(touch[which]?.id===e.pointerId){fingers.delete(e.pointerId);endPad(which);wakeTouch()}
+  });
+}
+function touchLabels(){
+  canvas.setAttribute('aria-label','Пространство выставки. Стрелки — движение, круг — обзор.')
+}
+if(touchMode)touchLabels();
+window.addEventListener('pointerdown',e=>{
+  if(!touchMode&&e.pointerType==='touch'){
+    touchMode=true;document.documentElement.classList.add('touch');touchLabels();
+    if(document.pointerLockElement===canvas)document.exitPointerLock();
+    dragMode=freeLook=false;resetInput();resize();updateUI()
+  }
+  if(!touchMode||!entered||modal||entryAnimation)return;
+  if(!active)engage();
+  fingers.add(e.pointerId);wakeTouch()
+},true);
+for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{
+  if(!touchMode)return;
+  for(const which of ['walk','look'])if(touch[which]?.id===e.pointerId)endPad(which);
+  if(fingers.delete(e.pointerId))wakeTouch()
+},true);
+function touchFrame(time){
+  if(!entered||entryAnimation||motion||modal)return;
+  if(!fingers.size&&!volumeDragging&&time-touch.last>=3000&&!ui.classList.contains('idle'))ui.classList.add('idle');
+  const tools=el('torchTools'),show=torchHeld&&!torchTransfer;
+  if(tools.hidden===show)tools.hidden=!show;
+  if(show){
+    const button=el('torchSwitch'),on=torchBeam.visible;
+    if(button.getAttribute('aria-pressed')!==String(on)){
+      button.setAttribute('aria-pressed',String(on));
+      button.setAttribute('aria-label',on?'Выключить фонарик':'Включить фонарик')
+    }
+  }
+}
+el('torchSwitch').addEventListener('click',()=>{
+  if(torchHeld&&!torchTransfer&&!motion&&!modal)setTorchLight(!torchBeam.visible)
+});
+el('torchPut').addEventListener('click',()=>{
+  if(torchHeld&&!torchTransfer&&!motion&&!modal){syncCamera();placeTorch()}
+});
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
   if(!entered){if(ready&&e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
@@ -1292,7 +1472,7 @@ window.addEventListener('keyup',e=>{
   keys.delete(e.code);
   if(['Meta','Control','Alt'].includes(e.key))resetInput();
 },true);
-canvas.addEventListener('blur',resetInput);
+canvas.addEventListener('blur',()=>{if(!touchMode)resetInput()});
 window.addEventListener('blur',stopControl);
 window.addEventListener('pagehide',stopControl);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopControl()});
@@ -1303,7 +1483,7 @@ function openSite(){
   if(modal)return;modal='site';stopControl();el('ui').inert=true;
   const wrap=el('frameWrap'),frame=document.createElement('iframe');
   cancelAnimationFrame(drawHandle);drawHandle=0;
-  el('site').classList.toggle('lowPower',qualityTier<=1||(navigator.hardwareConcurrency||8)<=4);
+  el('site').classList.toggle('lowPower',touchMode||embedded||qualityTier<=1||(navigator.hardwareConcurrency||8)<=4);
   el('siteExternal').href=ASSETS.site;
   el('crtIframeOffset').setAttribute('dy','0');
   frame.title='Сайт Общества сакральной машины';frame.referrerPolicy='strict-origin-when-cross-origin';
@@ -1325,6 +1505,7 @@ function closeSite(){
   engage();syncCamera();current=chooseAction();updateUI();
   prevTime=performance.now();dirty=true;if(!drawHandle)drawHandle=requestAnimationFrame(draw)
 }
+el('closeSite').addEventListener('click',closeSite);
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
 ['beamAngle','beamPower','beamColor','beamBalance'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
@@ -1423,12 +1604,21 @@ function exteriorLeak(){
   const binMute=player.z>R.fenceZ?T.MathUtils.smoothstep(nearBin,.30,.85):1;
   return entered?weight*near**1.5*binMute*.060:0;
 }
-let dirty=true;
+let dirty=true,lastWidth=0,lastHeight=0;
 function resize(){
-  dirty=true;
   const w=canvas.clientWidth||1,h=canvas.clientHeight||1;
-  renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();
-  if(torchHeld)dirty=true;
+  if(touchMode&&(lastWidth!==w||lastHeight!==h)){
+    releasePads();fingers.clear();volumeDragging=false;wakeTouch()
+  }
+  lastWidth=w;lastHeight=h;
+  // Ограничиваем фактический размер кадра, включая HiDPI и вложенные окна.
+  const budget=limited?1050000:touchMode?1600000:embedded?2400000:5400000;
+  const ratio=Math.min(devicePixelRatio||1,L.pixelRatio,L.quality.dpr[qualityTier],
+    Math.sqrt(budget/(w*h)),renderer.capabilities.maxTextureSize/Math.max(w,h));
+  if(canvas.width!==Math.floor(w*ratio)||canvas.height!==Math.floor(h*ratio)||renderer.getPixelRatio()!==ratio)
+    renderer.setDrawingBufferSize(w,h,ratio);
+  cam.aspect=w/h;cam.fov=touchMode?lerp(V.fov,76,1-T.MathUtils.smoothstep(cam.aspect,.48,1.12)):V.fov;
+  cam.updateProjectionMatrix();dirty=true
 }
 window.addEventListener('resize',resize);resize();syncCamera();state(s.ENTRY);
 let prevTime=0,priorLabel=null,lastView=[],deskMix=0,previousRoomMix=-1,previousLightMix=-1;
@@ -1463,7 +1653,7 @@ let qualityFrames=[],lastQualityFrame=0,qualityCooldown=0,crtLast=-Infinity;
 const crtDir=new T.Vector3(),crtTo=new T.Vector3();
 function changeQuality(tier,time){
   if(tier===qualityTier)return;qualityTier=tier;qualityCooldown=time+8000;qualityFrames=[];
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.pixelRatio,L.quality.dpr[tier]));resize();
+  resize();
   const size=L.quality.shadow[tier];
   for(const light of [entryFlood,...hallSpots])if(light.shadow.mapSize.x!==size){
     light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;
@@ -1472,22 +1662,34 @@ function changeQuality(tier,time){
 }
 function observeQuality(time,continuous){
   if(!L.quality.adaptive||!continuous){lastQualityFrame=0;qualityFrames=[];return}
-  if(lastQualityFrame&&time-lastQualityFrame<250)qualityFrames.push(time-lastQualityFrame);
+  if(lastQualityFrame&&time-lastQualityFrame<1000)qualityFrames.push(time-lastQualityFrame);
   lastQualityFrame=time;
-  if(qualityFrames.length<90||time<qualityCooldown){if(qualityFrames.length>120)qualityFrames.shift();return}
+  if(qualityFrames.length<(qualityTier>0?48:90)||time<qualityCooldown){if(qualityFrames.length>120)qualityFrames.shift();return}
   const sorted=qualityFrames.slice().sort((a,b)=>a-b),p75=sorted[Math.floor(sorted.length*.75)];qualityFrames=[];
   if(p75>35&&qualityTier>0)changeQuality(qualityTier-1,time);
-  else if(p75<20&&qualityTier<L.quality.dpr.length-1&&devicePixelRatio>L.quality.dpr[qualityTier])changeQuality(qualityTier+1,time);
+  else if(p75<20&&qualityTier<qualityCeiling&&devicePixelRatio>L.quality.dpr[qualityTier])changeQuality(qualityTier+1,time);
 }
-let drawHandle=0;
+let drawHandle=0,inView=true;
+if(embedded&&'IntersectionObserver' in window){
+  new IntersectionObserver(([entry])=>{
+    inView=entry.isIntersecting;
+    if(!inView){resetInput();fingers.clear();volumeDragging=false}
+    else{prevTime=performance.now();dirty=true;if(touchMode)wakeTouch()}
+  }).observe(canvas)
+}
 function draw(time){
   drawHandle=0;if(modal==='site')return;
+  if(!inView||document.hidden){prevTime=time;drawHandle=requestAnimationFrame(draw);return}
+  if(touchMode)touchFrame(time);
   const dt=Math.min(.05,Math.max(0,(time-prevTime)/1000));prevTime=time;
   let clothChanged=false;
   if(entryAnimation){tickEntrance(dt)}
   else if(active&&!modal){
     const x=player.x,z=player.z,guided=!!motion;
-    if(guided){tickMotion(dt);resetInput()}else{settleLook(dt);move(dt)}
+    if(guided){tickMotion(dt);resetInput()}else{
+      if(touch.look)look(touch.x*2.30,touch.y*1.72,dt);
+      settleLook(dt);move(dt)
+    }
     eyeMotion(dt,Math.hypot(player.x-x,player.z-z),guided);
     clothChanged=swayCurtain(dt)
   }
@@ -1499,7 +1701,7 @@ function draw(time){
   const blind=player.state===s.SQUEEZE?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(entryAnimation?1-T.MathUtils.smoothstep(entryAnimation.elapsed,.05,.53):blind);
   if(entered)AUDIO.setLeak(exteriorLeak());
-  if(!document.hidden&&!modal){
+  if(!document.hidden&&!modal&&player.z<frontWall){
     const sample=window.OSMSound?.coneSample(time/1000)??0;
     for(const p of places)visual.setConeAmplitude(p.index,sample);
     visual.setConeAmplitude(-1,sample);
@@ -1527,14 +1729,17 @@ function draw(time){
   drawHandle=requestAnimationFrame(draw)
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopControl();bootMessage('Восстанавливается 3D-пространство…')});
-canvas.addEventListener('webglcontextrestored',()=>{dirty=true;renderer.shadowMap.needsUpdate=true;if(ready){if(entered)el('boot').hidden=true;else{el('bootLoading').hidden=true;el('enterExhibition').hidden=false;}}});
+canvas.addEventListener('webglcontextrestored',()=>{
+  if(qualityTier>0)changeQuality(0,performance.now());
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
+  dirty=true;renderer.shadowMap.needsUpdate=true;if(ready){if(entered)el('boot').hidden=true;else{el('bootLoading').hidden=true;el('enterExhibition').hidden=false;}}});
 // Все карты загружены либо окончательно признаны недоступными до экрана входа.
 bootProgress(5+90*assetDone/Math.max(1,assetJobs.length));
-await Promise.all(assetJobs);
+await Promise.all(assetJobs);assetJobs.length=0;
 bootProgress(95);
 await new Promise(resolve=>requestAnimationFrame(resolve));
 const textures=new Set();scene.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const v of Object.values(m))if(v?.isTexture)textures.add(v)});
-for(const texture of textures)renderer.initTexture(texture);
+for(const texture of textures)renderer.initTexture(texture);textures.clear();
 updateLighting(.05);renderer.compile(scene,cam);renderer.render(scene,cam);
 bootProgress(100);
 // Минимум 7 секунд с момента появления единого экрана загрузки.
